@@ -1,0 +1,60 @@
+# Topic-level index of accounting standards that the accounting-explainer may cite.
+# The validator accepts a reference only if its topic is listed here
+# ("ASC 350-20-35" -> topic "ASC 350"; "IAS 36.59" -> topic "IAS 36").
+# Summaries are short, in our own words. Do not paste licensed text here;
+# put licensed extracts in standards/licensed/ (ignored by git).
+# Add a topic only after you have read the source.
+
+US_GAAP:
+  - {ref: "ASC 205", topic: "Presentation; discontinued operations (205-20)"}
+  - {ref: "ASC 250", topic: "Accounting changes and error corrections; restatements"}
+  - {ref: "ASC 260", topic: "Earnings per share; dilution, treasury stock method"}
+  - {ref: "ASC 280", topic: "Segment reporting"}
+  - {ref: "ASC 323", topic: "Equity method investments"}
+  - {ref: "ASC 326", topic: "Credit losses (CECL)"}
+  - {ref: "ASC 330", topic: "Inventory; write-downs to net realizable value / market"}
+  - {ref: "ASC 340", topic: "Other assets and deferred costs; contract costs (340-40)"}
+  - {ref: "ASC 350", topic: "Goodwill and intangibles; goodwill impairment test (350-20)"}
+  - {ref: "ASC 360", topic: "PP&E; impairment of long-lived assets (360-10), held-for-sale"}
+  - {ref: "ASC 410", topic: "Asset retirement obligations"}
+  - {ref: "ASC 420", topic: "Exit or disposal cost obligations (restructuring)"}
+  - {ref: "ASC 450", topic: "Contingencies; litigation accruals"}
+  - {ref: "ASC 470", topic: "Debt; modifications, extinguishments, convertibles"}
+  - {ref: "ASC 606", topic: "Revenue from contracts with customers"}
+  - {ref: "ASC 715", topic: "Retirement benefits; pension cost components"}
+  - {ref: "ASC 718", topic: "Stock-based compensation"}
+  - {ref: "ASC 740", topic: "Income taxes; deferred taxes, valuation allowances, uncertain positions"}
+  - {ref: "ASC 805", topic: "Business combinations; purchase price allocation"}
+  - {ref: "ASC 810", topic: "Consolidation; noncontrolling interests"}
+  - {ref: "ASC 815", topic: "Derivatives and hedging"}
+  - {ref: "ASC 820", topic: "Fair value measurement"}
+  - {ref: "ASC 830", topic: "Foreign currency; highly inflationary economies (830-10-45)"}
+  - {ref: "ASC 842", topic: "Leases"}
+
+IFRS:
+  - {ref: "IFRS 2", topic: "Share-based payment"}
+  - {ref: "IFRS 3", topic: "Business combinations"}
+  - {ref: "IFRS 5", topic: "Non-current assets held for sale; discontinued operations"}
+  - {ref: "IFRS 8", topic: "Operating segments"}
+  - {ref: "IFRS 9", topic: "Financial instruments; expected credit losses, hedge accounting"}
+  - {ref: "IFRS 10", topic: "Consolidated financial statements"}
+  - {ref: "IFRS 13", topic: "Fair value measurement"}
+  - {ref: "IFRS 15", topic: "Revenue from contracts with customers"}
+  - {ref: "IFRS 16", topic: "Leases"}
+  - {ref: "IAS 1", topic: "Presentation of financial statements"}
+  - {ref: "IAS 2", topic: "Inventories"}
+  - {ref: "IAS 7", topic: "Statement of cash flows"}
+  - {ref: "IAS 8", topic: "Accounting policies, estimates and errors"}
+  - {ref: "IAS 12", topic: "Income taxes"}
+  - {ref: "IAS 16", topic: "Property, plant and equipment; revaluation model"}
+  - {ref: "IAS 19", topic: "Employee benefits"}
+  - {ref: "IAS 21", topic: "Effects of changes in foreign exchange rates"}
+  - {ref: "IAS 23", topic: "Borrowing costs"}
+  - {ref: "IAS 28", topic: "Investments in associates and joint ventures"}
+  - {ref: "IAS 29", topic: "Financial reporting in hyperinflationary economies"}
+  - {ref: "IAS 33", topic: "Earnings per share"}
+  - {ref: "IAS 36", topic: "Impairment of assets"}
+  - {ref: "IAS 37", topic: "Provisions, contingent liabilities and contingent assets"}
+  - {ref: "IAS 38", topic: "Intangible assets"}
+  - {ref: "IAS 40", topic: "Investment property"}
+  - {ref: "IAS 41", topic: "Agriculture; biological assets"}
