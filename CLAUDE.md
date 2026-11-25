@@ -59,7 +59,7 @@ python -m pytest -q
 - Cash-flow-statement NWC sign used as increase-in-NWC (AMZN: value +48%).
 - Discount rate linked to another workbook (AMZN part 1 used a Chipotle WACC).
 - Exit-multiple TV discounted at mid-year (+1.4%).
-- Terminal capex far below D&A with growth (MRNO v3: EV about 2x too high).
+- Terminal capex far below D&A with growth (one hotel model: EV about 2x too high).
 - Typed-in FCFF that went stale; NWC totals not equal to the sum of items;
   ratios used as growth rates; bridge without cash or non-operating assets.
 

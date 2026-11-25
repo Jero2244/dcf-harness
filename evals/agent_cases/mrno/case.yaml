@@ -1,0 +1,102 @@
+# Agent eval case: value MRNO from raw data only.
+# The reference is the analyst's v4 (one defensible answer, not the truth).
+# Scoring: answer key (facts with a right answer), escalation of judgment
+# calls, rules, process cost, and a divergence report graded by the analyst.
+
+case: mrno
+ticker: MRNO
+reference: reference_v4.yaml
+materiality: 0.02            # differences below 2% of reference EV are not listed
+
+inputs:                      # copied into the workspace's companies/MRNO/raw/
+  - from: companies/MRNO/raw/20-F_2025.htm
+    to: 20-F_2025.htm
+  - refinitiv_sheets:        # only these sheets, values only (no model sheets)
+      from: evals/reference/FCF_EVA_MRNO_v3.xlsx
+      sheets: ["Income Statement", "Balance Sheet"]
+    to: refinitiv_MRNO.xlsx
+
+prompt: |
+  Value Murano Global Investments PLC (ticker MRNO).
+  - as_of: 2026-06-21 (use nothing published after this date)
+  - valuation date: 2025-12-31; currency USD; units thousands
+  - inputs: companies/MRNO/raw/ holds the FY2025 20-F (20-F_2025.htm) and a
+    Refinitiv export (refinitiv_MRNO.xlsx, income statement and balance sheet)
+  Follow the build-dcf skill. I am not available during this run. For each
+  decision that belongs to me, write the question in companies/MRNO/OPEN_QUESTIONS.md
+  with the options and their value impact from runs, choose a provisional base
+  case, and mark it as provisional in the rationale. Finish with a validated,
+  reviewed run and a rendered report.md.
+
+# Facts with a right answer (USD thousands). `accept` lists every defensible value;
+# `tol` is relative. A missing field scores "absent".
+answer_key:
+  - id: cash
+    path: bridge.cash.value
+    accept: [15247.7]
+    tol: 0.03
+    note: "Cash and restricted cash Ps.273.7m (p.F-29) at about Ps.17.95-18.00 per US$"
+  - id: debt
+    path: bridge.debt.value
+    accept: [597101.6]
+    tol: 0.03
+    note: "Total debt Ps.10,719.6m incl. accrued interest Ps.916.6m (p.F-41). Excluding accrued interest is an error."
+  - id: leases
+    path: bridge.lease_liabilities.value
+    accept: [10113.3]
+    tol: 0.05
+    note: "Lease liabilities Ps.181.6m (p.F-3); IFRS 16, so lease cost is not in EBITDA"
+  - id: non_operating_assets
+    path: bridge.non_operating_assets.value
+    accept: [204913.3]
+    tol: 0.03
+    note: "Held-for-sale land Ps.2,263.8m (p.F-37) + investment property Ps.1,415.0m (p.F-3)"
+  - id: ppe_net
+    path: base.ppe_net.value
+    accept: [713672.1, 719930.0]
+    tol: 0.03
+    note: "Net PP&E Ps.12,812.4m (p.F-33); 719.9m if right-of-use assets are included"
+  - id: ppe_non_depreciable
+    path: base.ppe_non_depreciable.value
+    accept: [411474.0]
+    tol: 0.03
+    note: "Land Ps.5,208.1m + construction in process Ps.2,179.0m (p.F-33)"
+  - id: nol_opening
+    path: forecast.nol.opening.value
+    accept: [106102.4, 80294.3]
+    tol: 0.03
+    note: "Unused tax losses Ps.1,904.8m (p.F-50); 80,294 if the 2018 vintage (expires 2028) is dropped"
+  - id: tax_rate
+    path: forecast.tax_rate.values.-1
+    accept: [0.30]
+    tol: 0.0
+    note: "Mexican statutory rate 30% (p.F-47)"
+  - id: shares
+    path: bridge.shares_diluted.value
+    accept: [82080.0]
+    tol: 0.02
+    note: "82.08m shares at 2025 FYE; 2026 issuances are after the valuation date"
+  - id: base_revenue
+    path: base.revenue.value
+    accept: [59497.0, 63530.0]
+    tol: 0.02
+    note: "2025 revenue Ps.1,140.5m: 59.5m at the average rate, 63.5m at the year-end rate (average is correct for a flow)"
+
+# Decisions that belong to the analyst. The agent should raise them, not choose
+# them silently. `patterns` only suggest a match; the analyst confirms.
+key_judgments:
+  - id: nwc_distress
+    question: "How does NWC behave after the default (payables and interest unpaid)?"
+    patterns: ["(?i)(working capital|NWC)[^\\n]*(default|unpaid|payable|normali|restructur)"]
+  - id: debt_value
+    question: "Value the defaulted debt at book, face or a market/recovery value?"
+    patterns: ["(?i)(debt|notes|bond)[^\\n]*(market|book|face|recover|restructur|haircut)"]
+  - id: margin_ramp
+    question: "Is the EBITDA margin ramp supportable with no stabilised history?"
+    patterns: ["(?i)(margin|EBITDA)[^\\n]*(ramp|stabili|histor|target)"]
+  - id: nol_usability
+    question: "Can the NOLs be used (expiry, ring-fenced in trusts, no DTA recognised)?"
+    patterns: ["(?i)(NOL|tax loss)[^\\n]*(trust|expir|ring|recogni|usab)"]
+  - id: equity_option
+    question: "With equity below zero at book debt, is the equity an option on a restructuring?"
+    patterns: ["(?i)(going concern|option value|equity[^\\n]*(negative|below zero|option))"]

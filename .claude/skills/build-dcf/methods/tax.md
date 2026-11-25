@@ -9,8 +9,8 @@
     Rarely right for a standalone valuation.
   - `carryforward`: needs `forecast.nol.opening` from the tax note (unused tax
     losses, gross amount). Set `usage_limit` (US federal: 0.8; Mexico: 1.0).
-- Check expiry: drop vintages that expire before EBIT turns positive (MRNO: the
-  2018 vintage expiring 2028). Check ring-fencing: losses in trusts or
+- Check expiry: drop vintages that expire before EBIT turns positive (the tax
+  note lists losses by year of expiry). Check ring-fencing: losses in trusts or
   subsidiaries may only offset their own profits.
 - The model uses normal tax for the terminal value and values a NOL left after
   the horizon separately (`terminal.pv_nol`).

@@ -11,7 +11,7 @@ units and currency, with the FX rate stated in the rationale.
   stakes, excess land. Exclude them from the operating forecast (no FCF from them).
 - `debt`: book value including accrued interest, unless a dated market price
   (bond quote) is sourced. In default, debt is often worth less than book; that
-  is a judgment for the user (MRNO: the user chose book value).
+  is a judgment for the user: raise it in OPEN_QUESTIONS.md with both values.
 - `lease_liabilities`: only if lease costs are excluded from EBIT (IFRS 16
   depreciation + interest). If EBIT already bears the full rent, leave out.
 - `other_claims`: related-party payables, deferred fees, warrants carried as

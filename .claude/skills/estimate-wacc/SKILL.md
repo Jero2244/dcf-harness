@@ -32,7 +32,7 @@ to reproduce reference models and always warns.
 ## Red flags (the reviewer checks these)
 
 - Beta relevered with net debt while weights use gross debt (rareliquid part 3).
-- Debt priced at a discount in the bridge but the contractual rate in kd (MRNO v3).
+- Debt priced at a discount in the bridge but the contractual rate in kd.
 - WACC from a named range or link to another workbook (rareliquid part 1: a
   Chipotle model's WACC).
 - Company in default: say so in the rationale of `cost_of_debt_pretax` and

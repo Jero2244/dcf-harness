@@ -15,11 +15,11 @@ and an **eval case** with the mistake planted, so it cannot come back.
 ## Format
 
 ```yaml
-id: les-mrno-001
-trigger: "nwc_pct_revenue_last < -0.3 and going concern doubt in the filing"
+id: les-<ticker>-001
+trigger: "condition on history.json diagnostics or filing facts"
 observed: "what went wrong or what was learned, with numbers from runs"
 fix: "what to do next time"
-evidence: ["companies/MRNO/runs/<id>/review.yaml#rev-002", "filing:20-F_2025.htm p.F-12"]
+evidence: ["companies/<T>/runs/<id>/review.yaml#rev-002", "filing:<file> p.<page>"]
 scope: "which companies it applies to"
 value_impact: "value effect measured in runs"
 ```

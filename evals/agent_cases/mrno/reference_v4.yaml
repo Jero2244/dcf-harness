@@ -1,0 +1,160 @@
+# MRNO v4: the user's v3 operating view (FCF_EVA_MRNO_v3.xlsx) with the structural
+# corrections that the FY2025 20-F settles or that validate.py requires.
+#
+# Kept from v3 (user judgment): revenue growth, EBITDA margins, capex plan, WACC,
+#   terminal growth, end-of-year discounting at 2025-12-31.
+# Changed:
+#   - D&A from the PP&E roll-forward (was: D&A grown at the D&A/PP&E ratio)
+#   - EBIT = EBITDA - D&A with the new D&A
+#   - tax with NOL carryforward (was: 0% on losses, nothing carried)
+#   - NWC from the balance sheet level (was: NOWC block with totals not summed)
+#   - terminal reinvestment from g / RONIC (was: capex 3.8k < D&A 20.2k forever)
+#   - bridge from the 20-F: cash, non-operating assets, leases, other claims;
+#     debt at book (was: 43% of face with no source)
+# Balance sheet items converted at the 20-F convenience rate Ps.17.9528 per US$1 (20-F p.10).
+
+meta:
+  ticker: MRNO
+  as_of: 2026-06-21
+  valuation_date: 2025-12-31
+  first_fy_end: 2026-12-31
+  horizon_years: 5
+  currency: USD
+  units: thousands
+  inflation_basis: nominal
+  reporting_framework: IFRS
+
+timing:
+  mid_year: false
+  stub: none
+  day_count: act/365
+
+base:
+  revenue:
+    value: 59497.0
+    source: "data:mrno_v3!FCF!C3"
+    rationale: "2025 revenue in USD thousands, as in v3 (Refinitiv: 59.55m)"
+  nwc:
+    value: -27900.0
+    source: "derived:nwc_operating"
+    rationale: "Operating NWC at 2025 FYE: receivables incl. VAT + inventories + prepaid - payables - advances - other (USD m x 1000)"
+  ppe_net:
+    value: 713672.1
+    source: "filing:20-F_2025.htm p.F-33"
+    rationale: "Net PP&E Ps.12,812.4m at 2025 FYE (revaluation model); excludes right-of-use assets"
+  ppe_non_depreciable:
+    value: 411474.0
+    source: "filing:20-F_2025.htm p.F-33"
+    rationale: "Land Ps.5,208.1m + construction in process Ps.2,179.0m: not depreciated (policy, p.F-23)"
+
+forecast:
+  revenue:
+    method: growth
+    growth:
+      values: [0.35, 0.25, 0.025, 0.025, 0.025]
+      source: "data:mrno_v3!FCF!D4:H4"
+      rationale: "User view from v3: ramp-up of GIC I (166 keys open Q4 2026, 20-F p.F-8), then 2.5%"
+  ebit:
+    method: ebitda_margin
+    margin:
+      values: [0.08, 0.16, 0.25, 0.30, 0.32]
+      source: "data:mrno_v3!FCF!D6:H6"
+      rationale: "User view from v3: EBITDA margin ramp to 32%; EBIT = EBITDA - D&A from the roll-forward"
+  tax_rate:
+    values: [0.30, 0.30, 0.30, 0.30, 0.30]
+    source: "filing:20-F_2025.htm p.F-47"
+    rationale: "Mexican income tax rate 30%; losses handled by the NOL schedule"
+  losses: carryforward
+  nol:
+    opening:
+      value: 80294.3
+      source: "filing:20-F_2025.htm p.F-50"
+      rationale: >-
+        Unused tax losses Ps.1,904.8m less the 2018 vintage Ps.463.3m that expires in 2028 before
+        EBIT turns clearly positive. Caution: NOLs in the trusts can only be used by those trusts
+        and no deferred tax asset is recognised (management sees recovery as not feasible).
+    usage_limit: 1.0
+  da:
+    method: ppe_rollforward
+    existing_life:
+      value: 22.83
+      source: "filing:20-F_2025.htm p.F-33"
+      rationale: "Depreciable PP&E Ps.5,425.3m / 2025 depreciation Ps.237.7m; blends buildings 35-40y and FF&E 5-10y (p.F-23)"
+    new_life:
+      value: 10.0
+      source: "filing:20-F_2025.htm p.F-23"
+      rationale: "Forecast capex is mostly maintenance FF&E and equipment, 5-10 year lives; 10 years used"
+    first_year: half
+  capex:
+    method: pct_revenue
+    pct:
+      values: [0.284, 0.035, 0.035, 0.035, 0.035]
+      source: "data:mrno_v3!FCF!D12:H12"
+      rationale: "User view from v3: maintenance 3.5% of sales plus 20,000 GIC I expansion in 2026"
+  nwc:
+    method: level_pct_revenue
+    pct:
+      values: [-0.35, -0.25, -0.18, -0.12, -0.10]
+      source: "judgment:claude"
+      rationale: >-
+        NWC is -47% of 2025 revenue because payables and interest are unpaid during the default
+        (20-F p.F-12). Assume the restructuring normalises payables toward -10% of revenue by 2030.
+        TO REVIEW: this is a judgment, not a filing fact.
+
+wacc:
+  risk_free: {value: 0.0452, source: "data:mrno_v3!EVA!U6", rationale: "US 10Y, as in v3"}
+  erp: {value: 0.05, source: "data:mrno_v3!EVA!U10", rationale: "as in v3"}
+  beta: {value: 1.1976, source: "data:mrno_v3!EVA!U9", rationale: "Hamada relevered 0.80 at D/E 0.71 (comps), as in v3"}
+  country_risk: {value: 0.025, source: "data:mrno_v3!EVA!U11", rationale: "Mexico EMBI, as in v3"}
+  cost_of_debt_pretax: {value: 0.1404, source: "data:mrno_v3!EVA!U13", rationale: "contractual rate, as in v3"}
+  tax_rate_marginal: {value: 0.30, source: "filing:20-F_2025.htm p.F-47", rationale: "Mexican statutory rate 30%"}
+  debt_weight: {value: 0.415205, source: "data:mrno_v3!EVA!U5", rationale: "D/(D+E) from target D/E 0.71, as in v3"}
+
+terminal:
+  method: gordon
+  growth: {value: 0.025, source: "data:mrno_v3!FCF!C26", rationale: "as in v3; long-run nominal USD growth"}
+  reinvestment: ronic
+  ronic:
+    value: 0.116876
+    source: "judgment:claude"
+    rationale: >-
+      RONIC = WACC: growth after 2030 creates no value. Historical pre-tax ROIC is
+      negative and 2030 forecast ROIC is low, so no excess return is assumed.
+
+bridge:
+  cash:
+    value: 15247.7
+    source: "filing:20-F_2025.htm p.F-29"
+    rationale: "Cash and restricted cash Ps.273.7m; the restricted share is not disclosed separately"
+  debt:
+    value: 597101.6
+    source: "filing:20-F_2025.htm p.F-41"
+    rationale: "Total debt Ps.10,719.6m at book incl. accrued interest Ps.916.6m; most of it in default (p.F-12)"
+  lease_liabilities:
+    value: 10113.3
+    source: "filing:20-F_2025.htm p.F-3"
+    rationale: "Lease liabilities current Ps.173.9m + non-current Ps.7.6m"
+  non_operating_assets:
+    value: 204913.3
+    source: "filing:20-F_2025.htm p.F-37 + filing:20-F_2025.htm p.F-3"
+    rationale: "Assets held for sale (land, private units 3 and 5) Ps.2,263.8m + investment property (Baja land) Ps.1,415.0m"
+  other_claims:
+    value: 14477.1
+    source: "filing:20-F_2025.htm p.F-3"
+    rationale: "Due to related parties Ps.198.1m + deferred underwriting fee Ps.53.9m + warrants Ps.8.0m"
+  shares_diluted:
+    value: 82080.0
+    source: "data:refinitiv!BalanceSheet!CommonSharesOutstanding2025"
+    rationale: "82.08m shares at 2025 FYE (thousands); warrants carried as a liability"
+
+overrides:
+  - check: nwc_direction_vs_history
+    justification: >-
+      Accepted by the analyst (2026-11-25). Historical NWC releases cash only because payables
+      and interest go unpaid during the default (20-F p.F-12). The forecast assumes the
+      restructuring normalises NWC from -47% to -10% of revenue by 2030, which uses cash.
+  - check: margin_above_history
+    justification: >-
+      Analyst decision (2026-11-25): keep the v3 EBITDA ramp. History has no stabilised year
+      (hotels opened 2023-2024, GIC I still in ramp-up), so the historical maximum is not a
+      valid ceiling. The reviewer should still test this margin path.

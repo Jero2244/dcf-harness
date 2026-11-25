@@ -24,7 +24,8 @@ Definitions are in `.claude/agents/`. Schemas are in `src/schemas/`.
 - [x] `compute_history` with diagnostics and anomaly flags (Refinitiv exports)
 - [x] `validate.py`: errors, warnings, overrides
 - [ ] `data.py` with cached snapshots
-- [ ] Main agent loop, evals
+- [x] Agent layer: dcf-analyst, role hooks, skills, run/report
+- [x] Agent evals: clean workspaces, scorecard, divergence report graded by the analyst
 
 ## Model
 
@@ -52,3 +53,17 @@ workbooks in `evals/reference/` (not committed) with
 `validate.py` exits with code 1 on any error or unjustified warning. Justify a
 warning in `assumptions.yaml` under `overrides` (`check` + `justification`).
 Errors cannot be overridden.
+
+## Agent evals
+
+The reference valuation is one defensible answer, not the truth. Each eval
+run produces a divergence report: every material difference, its value
+effect (one-at-a-time attribution), and the agent's own source and rationale.
+The analyst grades each difference: better | defensible | weak | wrong.
+
+    python -m evals.prepare_workspace mrno r1      # clean copy, leakage scan
+    # in ../dcf-eval-runs/mrno-r1: claude --agent dcf-analyst, paste PROMPT.md
+    python -m evals.score mrno r1                  # evals/runs/mrno-r1/
+
+Also scored: an answer key for facts with a right answer, whether the agent
+raised the judgment calls that belong to the analyst, rules, and process cost.

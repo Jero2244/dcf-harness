@@ -18,6 +18,7 @@ got this wrong: value overstated by about 48%.)
 - Negative NWC (airlines, subscriptions, hotels with advances): the release of
   cash grows with revenue. Do not let it fund the terminal value forever.
 - Distress: unpaid payables and interest make NWC look very negative. Expect it
-  to normalise after a restructuring (a cash outflow). MRNO v4 fades -47% to -10%.
+  to normalise after a restructuring (a cash outflow). How far and how fast is a
+  judgment: raise it with the user, with the value impact of the options.
 - `nwc_direction_vs_history` warns when the forecast reverses the historical
   direction. Explain the reason or recheck the sign.
