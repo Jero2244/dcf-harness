@@ -1,0 +1,146 @@
+description: rareliquid AMZN part 1, WACC link fixed
+planted_errors:
+- nwc_sign_cfs_convention
+assumptions:
+  meta:
+    ticker: AMZN
+    as_of: 2024-08-30
+    valuation_date: 2024-08-30
+    first_fy_end: 2024-12-31
+    horizon_years: 6
+    currency: USD
+    units: millions
+    inflation_basis: nominal
+    reporting_framework: US_GAAP
+  timing:
+    mid_year: true
+    stub: prorate
+    day_count: 30/360
+  base:
+    revenue:
+      value: 574785.0
+      source: data:rareliquid_p1!DCF!K29
+      rationale: as in reference model
+  forecast:
+    revenue:
+      method: explicit
+      revenue:
+        values:
+        - 635646.0
+        - 705769.0
+        - 784827.0
+        - 866627.0
+        - 954446.0
+        - 1055916.0
+        source: data:rareliquid_p1!DCF!L29:Q29
+        rationale: as in reference model
+    ebit:
+      method: margin
+      margin:
+        values:
+        - 0.09796359923605277
+        - 0.1101995270407173
+        - 0.12464288308123957
+        - 0.1363709024118015
+        - 0.1433692880509989
+        - 0.1499211495460619
+        source: data:rareliquid_p1!DCF!L47:Q47
+        rationale: as in reference model
+    tax_rate:
+      values:
+      - 0.1774762952146831
+      - 0.15276204215606132
+      - 0.16134919427006217
+      - 0.1702915097440808
+      - 0.1702915097440808
+      - 0.16643411022579363
+      source: data:rareliquid_p1!DCF!L52:Q52
+      rationale: as in reference model
+    da:
+      method: pct_revenue
+      pct:
+        values:
+        - 0.0781456974479506
+        - 0.07655476686674342
+        - 0.07878446946301887
+        - 0.0799417916029163
+        - 0.07961793726276954
+        - 0.07860893252867976
+        source: data:rareliquid_p1!DCF!L57:Q57
+        rationale: as in reference model
+    capex:
+      method: pct_revenue
+      pct:
+        values:
+        - 0.09378175902939687
+        - 0.10865346703318628
+        - 0.10958968076805926
+        - 0.10551777395986857
+        - 0.10185591822270026
+        - 0.10387971980264224
+        source: data:rareliquid_p1!DCF!L61:Q61
+        rationale: as in reference model
+    nwc:
+      method: change_pct_revenue
+      pct:
+        values:
+        - -0.010851952187223707
+        - -0.015677721810330232
+        - -0.025797082327230707
+        - -0.022608230725195976
+        - -0.01900275982550801
+        - -0.018787549375097728
+        source: data:rareliquid_p1!DCF!L64:Q64
+        rationale: 'as built: CFS sign used as increase-in-NWC (reference error)'
+  wacc:
+    risk_free:
+      value: 0.03909
+      source: data:rareliquid_p1!WACC!F11
+      rationale: as in reference model
+    erp:
+      value: 0.0406
+      source: data:rareliquid_p1!WACC!F13
+      rationale: as in reference model
+    beta:
+      value: 1.15
+      source: data:rareliquid_p1!WACC!F12
+      rationale: as in reference model
+    country_risk:
+      value: 0.0
+      source: judgment:reference
+      rationale: US company
+    cost_of_debt_pretax:
+      value: 0.04492703456065878
+      source: data:rareliquid_p1!WACC!F17
+      rationale: as in reference model
+    tax_rate_marginal:
+      value: 0.1774762952146831
+      source: data:rareliquid_p1!WACC!F18
+      rationale: as in reference model
+    debt_weight:
+      value: 0.028471037492303758
+      source: data:rareliquid_p1!WACC!F16
+      rationale: as in reference model
+  terminal:
+    method: gordon
+    growth:
+      value: 0.025
+      source: data:rareliquid_p1!DCF!L11
+      rationale: as in reference model
+    reinvestment: carry_forward
+  bridge:
+    cash:
+      value: 89092.0
+      source: data:rareliquid_p1!DCF!Q101
+      rationale: as in reference model
+    debt:
+      value: 54889.0
+      source: data:rareliquid_p1!DCF!Q102
+      rationale: as in reference model
+    shares_diluted:
+      value: 10876.066881
+      source: data:rareliquid_p1!DCF!Q105
+      rationale: as in reference model
+expected:
+  tolerance_rel: 1.0e-06
+  wacc_components: 0.08438986033739525

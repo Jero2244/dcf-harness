@@ -1,0 +1,165 @@
+description: rareliquid AMZN part 3, AWS segment (blend 80% gordon / 20% exit)
+planted_errors:
+- nwc_sign_cfs_convention
+- exit_tv_discounted_mid_year
+- beta_relevered_net_debt_vs_gross_weights
+assumptions:
+  meta:
+    ticker: AMZN
+    as_of: 2024-10-31
+    valuation_date: 2024-10-31
+    first_fy_end: 2024-12-31
+    horizon_years: 6
+    currency: USD
+    units: millions
+    inflation_basis: nominal
+    reporting_framework: US_GAAP
+  timing:
+    mid_year: true
+    stub: prorate
+    day_count: 30/360
+  base:
+    revenue:
+      value: 90757.0
+      source: data:rareliquid_p3!AWS!E12
+      rationale: as in reference model
+  forecast:
+    revenue:
+      method: explicit
+      revenue:
+        values:
+        - 107555.0
+        - 127628.0
+        - 151647.0
+        - 176580.0
+        - 208724.0
+        - 249139.0
+        source: data:rareliquid_p3!AWS!F12:K12
+        rationale: as in reference model
+    ebit:
+      method: margin
+      margin:
+        values:
+        - 0.34653433127237226
+        - 0.33547654119785625
+        - 0.3554775234590859
+        - 0.39879091629856156
+        - 0.407559743968111
+        - 0.41060612750312075
+        source: data:rareliquid_p3!AWS!F16:K16
+        rationale: as in reference model
+    tax_rate:
+      values:
+      - 0.1774762952146831
+      - 0.15276204215606132
+      - 0.16134919427006217
+      - 0.1702915097440808
+      - 0.1702915097440808
+      - 0.16643411022579363
+      source: data:rareliquid_p3!AWS!F19:K19
+      rationale: as in reference model
+    da:
+      method: pct_revenue
+      pct:
+        values:
+        - 0.2286932831852584
+        - 0.21946028975963502
+        - 0.22348430336939204
+        - 0.22387929210476185
+        - 0.22227462841126297
+        - 0.22321274129513893
+        source: data:rareliquid_p3!AWS!F24:K24
+        rationale: as in reference model
+    capex:
+      method: pct_revenue
+      pct:
+        values:
+        - 0.3333429287801559
+        - 0.3409717539337603
+        - 0.3282023471703846
+        - 0.3341723432947669
+        - 0.33444881479963723
+        - 0.33227450175492956
+        source: data:rareliquid_p3!AWS!F27:K27
+        rationale: as in reference model
+    nwc:
+      method: change_pct_revenue
+      pct:
+        values:
+        - -0.03415191254619987
+        - -0.031622103282465036
+        - -0.02861760930207478
+        - -0.0314638750435799
+        - -0.030567862542706575
+        - -0.030216448962787083
+        source: data:rareliquid_p3!AWS!F30:K30
+        rationale: 'as built: CFS sign used as increase-in-NWC (reference error)'
+  wacc:
+    risk_free:
+      value: 0.03909
+      source: data:rareliquid_p3!WACC!F11
+      rationale: as in reference model
+    erp:
+      value: 0.0406
+      source: data:rareliquid_p3!WACC!F13
+      rationale: as in reference model
+    beta:
+      value: 1.1201674938117516
+      source: data:rareliquid_p3!WACC!F12
+      rationale: relevered peer beta; reference relevers with net debt but weights
+        use gross debt
+    country_risk:
+      value: 0.0
+      source: judgment:reference
+      rationale: US company
+    cost_of_debt_pretax:
+      value: 0.04492703456065878
+      source: data:rareliquid_p3!WACC!F17
+      rationale: as in reference model
+    tax_rate_marginal:
+      value: 0.1774762952146831
+      source: data:rareliquid_p3!WACC!F18
+      rationale: as in reference model
+    debt_weight:
+      value: 0.026329582239204077
+      source: data:rareliquid_p3!WACC!F16
+      rationale: as in reference model
+  terminal:
+    method: blend
+    weight_gordon: 0.8
+    gordon:
+      method: gordon
+      growth:
+        value: 0.025
+        source: data:rareliquid_p3!AWS!G46
+        rationale: as in reference model
+      reinvestment: carry_forward
+    exit:
+      method: exit_multiple
+      metric: ebitda
+      multiple:
+        value: 19.425961159529265
+        source: data:rareliquid_p3!Comps!AC22
+        rationale: as in reference model
+  bridge:
+    cash:
+      value: 0.0
+      source: judgment:reference
+      rationale: segment EV only
+    debt:
+      value: 0.0
+      source: judgment:reference
+      rationale: segment EV only
+    shares_diluted:
+      value: 1.0
+      source: judgment:reference
+      rationale: segment EV only
+expected:
+  tolerance_rel: 1.0e-06
+  wacc: 0.08331511062550083
+  reference_ev_gordon_only: 971909.4515859201
+  reference_ev_blend: 1235408.6127080824
+  reference_pv_exit_tv_mid_year: 2111544.925265444
+  note: the reference discounts the exit-multiple TV at the mid-year point; the harness
+    discounts it at year end, so the blend differs by (1-w) * pv_exit_ref * ((1+wacc)^-0.5
+    - 1)

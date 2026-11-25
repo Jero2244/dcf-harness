@@ -8,6 +8,7 @@ string with a prefix that the validator knows how to resolve:
     accounting:<acc-NNN>        item in accounting/items.yaml
     research:<fact-NNN>         fact in research/dossier.yaml
     derived:<history key>       key in history.json
+    judgment:<who>              analyst judgment; rationale must carry the argument
 """
 
 from __future__ import annotations
@@ -23,7 +24,8 @@ SOURCE_PATTERN = re.compile(
     r"|data:\S+"
     r"|accounting:acc-\d{3}"
     r"|research:(fact|drv|doc)-\d{3}"
-    r"|derived:\S+)"
+    r"|derived:\S+"
+    r"|judgment:\S+)"
     r"( \+ .+)?$"
 )
 
@@ -56,7 +58,7 @@ class Quote(Strict):
         if not SOURCE_PATTERN.match(v):
             raise ValueError(
                 f"source '{v}' has no known prefix "
-                "(filing:, data:, accounting:, research:, derived:)"
+                "(filing:, data:, accounting:, research:, derived:, judgment:)"
             )
         return v
 

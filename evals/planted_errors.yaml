@@ -1,0 +1,43 @@
+# Catalog of valuation errors. Each entry is a check that validate.py or the
+# dcf-reviewer must catch. "found_in" lists real models where it occurred.
+
+- id: nwc_sign_cfs_convention
+  description: >
+    Change in NWC taken from the cash flow statement (negative = cash use) and
+    then subtracted in FCFF, so a cash use becomes a cash source.
+  found_in: [rareliquid p1 DCF!L88, rareliquid p3 all segments row 29]
+  impact: "AMZN p1: $171.86 -> $116.00 per share (-32%) once fixed"
+  catch_with:
+    validator: >
+      Compare the sign of forecast delta_nwc with history.json delta_nwc
+      (converted to increase-in-NWC). Error if historical NWC uses cash in
+      most years and the forecast releases cash, with no override.
+    reviewer: "consistency: sign convention of delta_nwc vs. source"
+
+- id: discount_rate_external_link
+  description: >
+    Discount rate taken from a named range that links to another workbook
+    (here a Chipotle DCF), not from the model's own WACC sheet.
+  found_in: [rareliquid p1 names wacc/tgr -> 2024.07.27 - Chipotle DCF.xlsx]
+  impact: "8.4806% used vs 8.4390% computed; about -0.7% on value"
+  catch_with:
+    validator: "warn if wacc.discount_rate_override differs from components by > 5bp"
+    reviewer: "wacc: rate used must equal rate built"
+
+- id: exit_tv_discounted_mid_year
+  description: >
+    Exit-multiple terminal value (a year-end value) discounted at the
+    mid-year period of the final year, which overstates it by (1+WACC)^0.5.
+  found_in: [rareliquid p3 AWS!K49 and other segments]
+  impact: "AWS segment EV 1,235,409 vs 1,218,844 (+1.4%)"
+  catch_with:
+    model: "dcf.py discounts exit TV at f + N - 1 by construction"
+
+- id: beta_relevered_net_debt_vs_gross_weights
+  description: >
+    Beta relevered with net debt (negative for AMZN, lowering beta) while
+    the WACC weights use gross debt. Use one definition in both places.
+  found_in: [rareliquid p3 WACC!E33 vs WACC!F15]
+  impact: "small for AMZN (debt weight 2.6%); large for levered companies"
+  catch_with:
+    reviewer: "wacc: same debt definition in relevering and in weights"

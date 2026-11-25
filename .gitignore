@@ -25,3 +25,6 @@ Thumbs.db
 .spyproject/
 .vscode/
 .idea/
+
+# Reference workbooks (third-party or licensed data)
+evals/reference/*.xlsx

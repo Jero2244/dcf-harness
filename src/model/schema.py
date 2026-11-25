@@ -1,0 +1,317 @@
+"""Assumptions schema: the only input to the DCF model.
+
+Design rules
+------------
+* Every input carries `source` and `rationale`.
+* Each forecast component (revenue, ebit, da, capex, nwc) is a discriminated
+  union on `method`. A method is a tested function in `src/model/methods.py`.
+  The agent picks a method; it cannot write new math in YAML.
+* Every per-year series has exactly `meta.horizon_years` values.
+* Sign convention: `delta_nwc > 0` means NWC went UP, which is a cash OUTFLOW.
+  (The cash flow statement uses the opposite sign. Convert before input.)
+"""
+
+from __future__ import annotations
+
+from datetime import date
+from typing import Annotated, Literal, Optional, Union
+
+from pydantic import Field, field_validator, model_validator
+
+from src.schemas.common import SOURCE_PATTERN, Framework, Strict
+
+# ---------------------------------------------------------------- building blocks
+
+
+def _check_source(v: str) -> str:
+    if not SOURCE_PATTERN.match(v):
+        raise ValueError(
+            f"source '{v}' has no known prefix "
+            "(filing:, data:, accounting:, research:, derived:, judgment:)"
+        )
+    return v
+
+
+class Sourced(Strict):
+    value: float
+    source: str
+    rationale: str = Field(min_length=3)
+
+    @field_validator("source")
+    @classmethod
+    def _src(cls, v: str) -> str:
+        return _check_source(v)
+
+
+class Series(Strict):
+    """One value per forecast year."""
+
+    values: list[float] = Field(min_length=1)
+    source: str
+    rationale: str = Field(min_length=3)
+
+    @field_validator("source")
+    @classmethod
+    def _src(cls, v: str) -> str:
+        return _check_source(v)
+
+
+class MethodChoice(Strict):
+    """Why this method and not another. Filled by the agent; impact by compare_methods."""
+
+    diagnostics: list[str] = Field(default_factory=list)  # e.g. "derived:nwc_pct_rev_cv"
+    rejected: list[dict] = Field(default_factory=list)    # [{method, reason}]
+    value_impact_vs_simplest: Optional[float] = None
+
+
+def _ratio_bounds(name: str, s: Series, lo: float, hi: float) -> None:
+    """Unit guard: catches 18 entered instead of 0.18."""
+    for i, x in enumerate(s.values):
+        if not lo <= x <= hi:
+            raise ValueError(f"{name}[{i}]={x} is outside [{lo}, {hi}]; use decimals (0.18, not 18)")
+
+
+# ---------------------------------------------------------------- meta and timing
+
+
+class Meta(Strict):
+    ticker: str
+    as_of: date                      # data cutoff; data tools refuse anything later
+    valuation_date: date
+    first_fy_end: date               # end of the first forecast fiscal year
+    horizon_years: int = Field(ge=1, le=20)
+    currency: str = Field(pattern=r"^[A-Z]{3}$")
+    units: Literal["units", "thousands", "millions", "billions"]
+    inflation_basis: Literal["nominal", "real"]
+    reporting_framework: Optional[Framework] = None
+
+    @model_validator(mode="after")
+    def _dates(self) -> "Meta":
+        if self.valuation_date > self.as_of:
+            raise ValueError("valuation_date is after as_of: the model would use data it cannot have")
+        days = (self.first_fy_end - self.valuation_date).days
+        if not 0 < days <= 366:
+            raise ValueError("first_fy_end must fall within one year after valuation_date")
+        return self
+
+
+class Timing(Strict):
+    mid_year: bool = True
+    # prorate: first-year FCF x fraction of the year left after valuation_date
+    stub: Literal["prorate", "none"] = "prorate"
+    day_count: Literal["30/360", "act/365"] = "act/365"
+
+
+class Base(Strict):
+    """Last actual values, needed by level-based methods."""
+
+    revenue: Sourced
+    nwc: Optional[Sourced] = None    # NWC level at last FYE (for nwc.level_pct_revenue)
+
+
+# ---------------------------------------------------------------- forecast components
+
+class RevenueGrowth(Strict):
+    method: Literal["growth"]
+    growth: Series
+    choice: Optional[MethodChoice] = None
+
+
+class RevenueExplicit(Strict):
+    method: Literal["explicit"]
+    revenue: Series
+    choice: Optional[MethodChoice] = None
+
+
+Revenue = Annotated[Union[RevenueGrowth, RevenueExplicit], Field(discriminator="method")]
+
+
+class EbitMargin(Strict):
+    method: Literal["margin"]
+    margin: Series
+    choice: Optional[MethodChoice] = None
+
+
+Ebit = Annotated[Union[EbitMargin], Field(discriminator="method")]
+
+
+class DaPctRevenue(Strict):
+    method: Literal["pct_revenue"]
+    pct: Series
+    choice: Optional[MethodChoice] = None
+
+
+class DaPctCapex(Strict):
+    method: Literal["pct_capex"]
+    pct: Series                      # D&A / capex; should approach 1/(1+g)-ish in steady state
+    choice: Optional[MethodChoice] = None
+
+
+Da = Annotated[Union[DaPctRevenue, DaPctCapex], Field(discriminator="method")]
+
+
+class CapexPctRevenue(Strict):
+    method: Literal["pct_revenue"]
+    pct: Series
+    choice: Optional[MethodChoice] = None
+
+
+Capex = Annotated[Union[CapexPctRevenue], Field(discriminator="method")]
+
+
+class NwcLevelPctRevenue(Strict):
+    """NWC level = pct x revenue; delta = level_t - level_{t-1}. Needs base.nwc."""
+
+    method: Literal["level_pct_revenue"]
+    pct: Series
+    choice: Optional[MethodChoice] = None
+
+
+class NwcChangePctRevenue(Strict):
+    """delta_nwc = pct x revenue_t. Common in banker models; drifts if growth changes."""
+
+    method: Literal["change_pct_revenue"]
+    pct: Series
+    choice: Optional[MethodChoice] = None
+
+
+class NwcChangePctRevenueChange(Strict):
+    """delta_nwc = pct x (revenue_t - revenue_{t-1}). Ties NWC to growth."""
+
+    method: Literal["change_pct_revenue_change"]
+    pct: Series
+    choice: Optional[MethodChoice] = None
+
+
+class NwcNone(Strict):
+    """No NWC. validate.py permits this only if history shows NWC is immaterial."""
+
+    method: Literal["none"]
+    rationale: str = Field(min_length=20)
+    choice: Optional[MethodChoice] = None
+
+
+Nwc = Annotated[
+    Union[NwcLevelPctRevenue, NwcChangePctRevenue, NwcChangePctRevenueChange, NwcNone],
+    Field(discriminator="method"),
+]
+
+
+class Forecast(Strict):
+    revenue: Revenue
+    ebit: Ebit
+    tax_rate: Series                 # operating (cash) tax rate on EBIT
+    da: Da
+    capex: Capex
+    nwc: Nwc
+
+
+# ---------------------------------------------------------------- WACC, terminal, bridge
+
+
+class Wacc(Strict):
+    risk_free: Sourced
+    erp: Sourced
+    beta: Sourced                    # levered at target weights
+    country_risk: Sourced
+    cost_of_debt_pretax: Sourced
+    tax_rate_marginal: Sourced       # for the debt tax shield
+    debt_weight: Sourced             # D / (D + E), target
+    # A rate used instead of the computed WACC. validate.py warns when it differs
+    # from the component WACC. Exists to reproduce reference models; avoid it.
+    discount_rate_override: Optional[Sourced] = None
+
+    @model_validator(mode="after")
+    def _bounds(self) -> "Wacc":
+        if not 0 <= self.debt_weight.value < 1:
+            raise ValueError("debt_weight must be in [0, 1)")
+        for name in ("risk_free", "erp", "country_risk", "cost_of_debt_pretax", "tax_rate_marginal"):
+            v = getattr(self, name).value
+            if not -0.05 <= v <= 0.6:
+                raise ValueError(f"wacc.{name}={v} looks like a percent, not a decimal")
+        return self
+
+
+class TerminalGordon(Strict):
+    method: Literal["gordon"]
+    growth: Sourced
+    # carry_forward: FCF_{N+1} = FCF_N x (1+g)
+    # ronic:         FCF_{N+1} = NOPAT_N x (1+g) x (1 - g / RONIC)
+    reinvestment: Literal["carry_forward", "ronic"] = "ronic"
+    ronic: Optional[Sourced] = None
+
+    @model_validator(mode="after")
+    def _ronic(self) -> "TerminalGordon":
+        if self.reinvestment == "ronic" and self.ronic is None:
+            raise ValueError("reinvestment=ronic needs terminal.ronic (use WACC if no moat)")
+        if not -0.02 <= self.growth.value <= 0.08:
+            raise ValueError(f"terminal growth {self.growth.value} is outside [-0.02, 0.08]")
+        return self
+
+
+class TerminalExit(Strict):
+    method: Literal["exit_multiple"]
+    metric: Literal["ebitda", "ebit"]
+    multiple: Sourced
+
+
+class TerminalBlend(Strict):
+    method: Literal["blend"]
+    gordon: TerminalGordon
+    exit: TerminalExit
+    weight_gordon: float = Field(ge=0, le=1)
+
+
+Terminal = Annotated[Union[TerminalGordon, TerminalExit, TerminalBlend], Field(discriminator="method")]
+
+
+class Bridge(Strict):
+    cash: Sourced
+    debt: Sourced
+    lease_liabilities: Optional[Sourced] = None
+    minorities: Optional[Sourced] = None
+    non_operating_assets: Optional[Sourced] = None   # associates, investments
+    other_claims: Optional[Sourced] = None           # pensions, provisions (positive = claim)
+    shares_diluted: Sourced
+
+
+# ---------------------------------------------------------------- root
+
+
+class Assumptions(Strict):
+    meta: Meta
+    timing: Timing = Timing()
+    base: Base
+    forecast: Forecast
+    wacc: Wacc
+    terminal: Terminal
+    bridge: Bridge
+    overrides: list[dict] = Field(default_factory=list)   # validator warning justifications
+
+    @model_validator(mode="after")
+    def _series(self) -> "Assumptions":
+        n = self.meta.horizon_years
+        f = self.forecast
+        named: dict[str, Series] = {"forecast.tax_rate": f.tax_rate}
+        for comp in ("revenue", "ebit", "da", "capex", "nwc"):
+            obj = getattr(f, comp)
+            for field_name, val in obj:
+                if isinstance(val, Series):
+                    named[f"forecast.{comp}.{field_name}"] = val
+        for name, s in named.items():
+            if len(s.values) != n:
+                raise ValueError(f"{name} has {len(s.values)} values; horizon_years is {n}")
+
+        if isinstance(f.revenue, RevenueGrowth):
+            _ratio_bounds("forecast.revenue.growth", f.revenue.growth, -0.9, 2.0)
+        _ratio_bounds("forecast.ebit.margin", f.ebit.margin, -2.0, 0.95)
+        _ratio_bounds("forecast.tax_rate", f.tax_rate, 0.0, 0.6)
+        _ratio_bounds("forecast.capex.pct", f.capex.pct, 0.0, 1.5)
+        if isinstance(f.da, DaPctRevenue):
+            _ratio_bounds("forecast.da.pct", f.da.pct, 0.0, 1.0)
+        if isinstance(f.nwc, (NwcLevelPctRevenue, NwcChangePctRevenue)):
+            _ratio_bounds("forecast.nwc.pct", f.nwc.pct, -1.0, 1.0)
+
+        if isinstance(f.nwc, NwcLevelPctRevenue) and self.base.nwc is None:
+            raise ValueError("nwc.level_pct_revenue needs base.nwc (last actual NWC level)")
+        return self

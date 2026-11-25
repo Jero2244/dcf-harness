@@ -1,0 +1,261 @@
+"""Deterministic FCFF DCF. All valuation math lives here.
+
+    FCFF = EBIT x (1 - t) + D&A - capex - delta_nwc
+
+Timing (valuation date inside the first forecast year):
+    f      = fraction of the first year left after valuation_date (1.0 if stub="none")
+    year 1 = FCF x f (if stub="prorate"); discounted at f/2 (mid-year) or f (end)
+    year k = discounted at f + k - 1.5 (mid-year) or f + k - 1 (end)
+
+Terminal value:
+    gordon        value at the last flow's discount point -> same factor as the last year.
+                  (With mid-year flows, FCF_{N+1}/(r-g) is the value half a year before
+                  the first terminal flow, which is the final year's discount point.)
+    exit_multiple value at the END of year N -> discounted at f + N - 1.
+"""
+
+from __future__ import annotations
+
+import calendar
+import json
+from dataclasses import asdict, dataclass, field
+from datetime import date
+from pathlib import Path
+
+import yaml
+
+from . import methods
+from .schema import Assumptions, TerminalBlend, TerminalExit, TerminalGordon
+
+
+# ---------------------------------------------------------------- outputs
+
+@dataclass
+class Year:
+    year: int
+    revenue: float
+    ebit: float
+    tax_rate: float
+    nopat: float
+    da: float
+    capex: float
+    delta_nwc: float
+    fcff: float
+    fcff_counted: float          # after stub proration
+    period: float
+    discount_factor: float
+    pv: float
+    reinvestment: float          # capex - da + delta_nwc
+    sales_to_capital: float | None
+
+
+@dataclass
+class TerminalOut:
+    method: str
+    tv_gordon: float | None = None
+    tv_exit: float | None = None
+    pv_gordon: float | None = None
+    pv_exit: float | None = None
+    pv: float = 0.0
+    fcff_next: float | None = None
+    implied_exit_multiple_ebitda: float | None = None   # from gordon, at end of year N
+    implied_growth: float | None = None                 # from exit multiple
+
+
+@dataclass
+class WaccOut:
+    cost_of_equity: float
+    cost_of_debt_after_tax: float
+    debt_weight: float
+    wacc_components: float           # computed from the components
+    wacc: float                      # rate actually used (override if set)
+    override_used: bool = False
+
+
+@dataclass
+class Result:
+    ticker: str
+    currency: str
+    units: str
+    valuation_date: str
+    stub_fraction: float
+    wacc: WaccOut
+    years: list[Year]
+    terminal: TerminalOut
+    pv_explicit: float
+    enterprise_value: float
+    tv_share_of_ev: float
+    equity_value: float
+    shares_diluted: float
+    value_per_share: float
+    bridge: dict = field(default_factory=dict)
+
+    def to_json(self, path: str | Path | None = None) -> str:
+        s = json.dumps(asdict(self), indent=2)
+        if path:
+            Path(path).write_text(s, encoding="utf-8")
+        return s
+
+
+# ---------------------------------------------------------------- helpers
+
+def year_fraction(d1: date, d2: date, basis: str) -> float:
+    """Fraction of a year from d1 to d2. '30/360' matches Excel YEARFRAC basis 0."""
+    if basis == "act/365":
+        return (d2 - d1).days / 365.0
+
+    def last_feb(d: date) -> bool:
+        return d.month == 2 and d.day == calendar.monthrange(d.year, 2)[1]
+
+    D1, D2 = d1.day, d2.day
+    if last_feb(d1) and last_feb(d2):
+        D2 = 30
+    if last_feb(d1):
+        D1 = 30
+    if D2 == 31 and D1 >= 30:
+        D2 = 30
+    if D1 == 31:
+        D1 = 30
+    days = (d2.year - d1.year) * 360 + (d2.month - d1.month) * 30 + (D2 - D1)
+    return days / 360.0
+
+
+def compute_wacc(a: Assumptions) -> WaccOut:
+    w = a.wacc
+    ke = w.risk_free.value + w.beta.value * w.erp.value + w.country_risk.value
+    kd = w.cost_of_debt_pretax.value * (1 - w.tax_rate_marginal.value)
+    wd = w.debt_weight.value
+    comp = (1 - wd) * ke + wd * kd
+    if w.discount_rate_override is not None:
+        return WaccOut(ke, kd, wd, comp, w.discount_rate_override.value, True)
+    return WaccOut(ke, kd, wd, comp, comp)
+
+
+def _gordon(t: TerminalGordon, last: Year, r: float) -> tuple[float, float]:
+    g = t.growth.value
+    if r <= g:
+        raise ValueError(f"WACC {r:.4f} <= terminal growth {g:.4f}")
+    if t.reinvestment == "carry_forward":
+        fcf_next = last.fcff * (1 + g)
+    else:
+        ronic = t.ronic.value
+        if ronic <= g:
+            raise ValueError("terminal RONIC must exceed g")
+        fcf_next = last.nopat * (1 + g) * (1 - g / ronic)
+    return fcf_next / (r - g), fcf_next
+
+
+# ---------------------------------------------------------------- model
+
+def value(a: Assumptions) -> Result:
+    m, f = a.meta, a.forecast
+    n = m.horizon_years
+    wacc = compute_wacc(a)
+    r = wacc.wacc
+
+    # forecast lines, in dependency order
+    ctx: dict = {"base_revenue": a.base.revenue.value,
+                 "base_nwc": a.base.nwc.value if a.base.nwc else None}
+    ctx["revenue"] = methods.run("revenue", f.revenue, ctx)
+    ctx["ebit"] = methods.run("ebit", f.ebit, ctx)
+    ctx["capex"] = methods.run("capex", f.capex, ctx)
+    ctx["da"] = methods.run("da", f.da, ctx)
+    ctx["delta_nwc"] = methods.run("nwc", f.nwc, ctx)
+
+    # timing
+    stub = 1.0
+    if a.timing.stub == "prorate":
+        stub = year_fraction(m.valuation_date, m.first_fy_end, a.timing.day_count)
+    off = 0.5 if a.timing.mid_year else 0.0
+
+    years: list[Year] = []
+    prev_rev = a.base.revenue.value
+    for i in range(n):
+        rev, ebit = ctx["revenue"][i], ctx["ebit"][i]
+        t = f.tax_rate.values[i]
+        nopat = ebit * (1 - t)
+        da, capex, dnwc = ctx["da"][i], ctx["capex"][i], ctx["delta_nwc"][i]
+        fcff = nopat + da - capex - dnwc
+        if i == 0:
+            counted = fcff * stub if a.timing.stub == "prorate" else fcff
+            period = stub / 2 if a.timing.mid_year else stub
+        else:
+            counted = fcff
+            period = stub + i - off
+        dfac = (1 + r) ** -period
+        reinv = capex - da + dnwc
+        s2c = (rev - prev_rev) / reinv if reinv else None
+        years.append(Year(m.first_fy_end.year + i, rev, ebit, t, nopat, da, capex, dnwc,
+                          fcff, counted, period, dfac, counted * dfac, reinv, s2c))
+        prev_rev = rev
+
+    last = years[-1]
+    pv_explicit = sum(y.pv for y in years)
+    end_period = stub + n - 1
+    end_factor = (1 + r) ** -end_period
+    ebitda_n = last.ebit + last.da
+    mid_to_end = (1 + r) ** off          # moves a value from the last mid-point to year end
+
+    term = a.terminal
+    tout = TerminalOut(method=term.method)
+    gordon = term.gordon if isinstance(term, TerminalBlend) else term
+    exit_ = term.exit if isinstance(term, TerminalBlend) else term
+
+    if isinstance(gordon, TerminalGordon):
+        tv, fcf_next = _gordon(gordon, last, r)
+        tout.tv_gordon, tout.fcff_next = tv, fcf_next
+        tout.pv_gordon = tv * last.discount_factor
+        tout.implied_exit_multiple_ebitda = tv * mid_to_end / ebitda_n if ebitda_n else None
+
+    if isinstance(exit_, TerminalExit):
+        metric = ebitda_n if exit_.metric == "ebitda" else last.ebit
+        tv = exit_.multiple.value * metric
+        tout.tv_exit = tv
+        tout.pv_exit = tv * end_factor
+        # growth that makes a gordon TV (carry_forward) equal this exit TV at year end
+        k = last.fcff * mid_to_end
+        tout.implied_growth = (tv * r - k) / (tv + k)
+
+    if isinstance(term, TerminalGordon):
+        tout.pv = tout.pv_gordon
+    elif isinstance(term, TerminalExit):
+        tout.pv = tout.pv_exit
+    else:
+        w = term.weight_gordon
+        tout.pv = w * tout.pv_gordon + (1 - w) * tout.pv_exit
+
+    ev = pv_explicit + tout.pv
+
+    b = a.bridge
+    def v(x): return x.value if x is not None else 0.0
+    bridge = {
+        "enterprise_value": ev,
+        "plus_cash": v(b.cash),
+        "plus_non_operating_assets": v(b.non_operating_assets),
+        "minus_debt": v(b.debt),
+        "minus_lease_liabilities": v(b.lease_liabilities),
+        "minus_minorities": v(b.minorities),
+        "minus_other_claims": v(b.other_claims),
+    }
+    equity = (ev + v(b.cash) + v(b.non_operating_assets) - v(b.debt)
+              - v(b.lease_liabilities) - v(b.minorities) - v(b.other_claims))
+    bridge["equity_value"] = equity
+
+    return Result(
+        ticker=m.ticker, currency=m.currency, units=m.units,
+        valuation_date=m.valuation_date.isoformat(), stub_fraction=stub,
+        wacc=wacc, years=years, terminal=tout, pv_explicit=pv_explicit,
+        enterprise_value=ev, tv_share_of_ev=tout.pv / ev if ev else float("nan"),
+        equity_value=equity, shares_diluted=b.shares_diluted.value,
+        value_per_share=equity / b.shares_diluted.value, bridge=bridge,
+    )
+
+
+def load(path: str | Path) -> Assumptions:
+    return Assumptions.model_validate(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
+
+
+if __name__ == "__main__":
+    import sys
+    res = value(load(sys.argv[1]))
+    print(res.to_json(sys.argv[2] if len(sys.argv) > 2 else None))
