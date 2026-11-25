@@ -1,0 +1,8 @@
+id: les-ref-001
+trigger: "any delta_nwc taken from a cash flow statement"
+observed: "rareliquid AMZN models subtracted the cash-flow-statement change in working capital, so cash uses became cash sources"
+fix: "convert to increase-in-NWC (delta_nwc > 0 = outflow) before input; check nwc_direction_vs_history"
+evidence: ["evals/planted_errors.yaml#nwc_sign_cfs_convention", "evals/cases/amzn_p1_all_fixed.yaml"]
+scope: "all companies"
+value_impact: "AMZN part 1: $171.86 -> $116.00 per share"
+proposed_by: "claude, 2026-11-25"

@@ -147,4 +147,14 @@ bridge:
     source: "data:refinitiv!BalanceSheet!CommonSharesOutstanding2025"
     rationale: "82.08m shares at 2025 FYE (thousands); warrants carried as a liability"
 
-overrides: []
+overrides:
+  - check: nwc_direction_vs_history
+    justification: >-
+      Accepted by the analyst (2026-11-25). Historical NWC releases cash only because payables
+      and interest go unpaid during the default (20-F p.F-12). The forecast assumes the
+      restructuring normalises NWC from -47% to -10% of revenue by 2030, which uses cash.
+  - check: margin_above_history
+    justification: >-
+      Analyst decision (2026-11-25): keep the v3 EBITDA ramp. History has no stabilised year
+      (hotels opened 2023-2024, GIC I still in ramp-up), so the historical maximum is not a
+      valid ceiling. The reviewer should still test this margin path.

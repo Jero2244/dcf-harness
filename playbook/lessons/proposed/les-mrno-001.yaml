@@ -1,0 +1,8 @@
+id: les-mrno-001
+trigger: "nwc_pct_revenue_last < -0.3 and going-concern doubt or debt in default"
+observed: "MRNO NWC was -47% of revenue because payables and interest were unpaid during the 2025 default"
+fix: "fade NWC toward a normal level (MRNO: -10% by 2030) after the restructuring; this uses cash"
+evidence: ["filing:20-F_2025.htm p.F-12", "companies/MRNO/assumptions.yaml#overrides"]
+scope: "distressed companies, any sector"
+value_impact: "MRNO v4 EV 104,530 with the fade vs 134,937 holding -47%"
+proposed_by: "claude, 2026-11-25 (the MRNO-specific choice was accepted by the analyst; the general rule is not yet approved)"

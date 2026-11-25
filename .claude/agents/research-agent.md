@@ -3,6 +3,12 @@ name: research-agent
 description: Collects dated, cited public information about a company and its external drivers (commodities, FX, rates, regulation, peers) up to the valuation as_of date, and writes a structured dossier that separates facts from analyst opinions. Use once per ticker and as_of, before assumptions.yaml is drafted.
 tools: WebSearch, WebFetch, Read, Grep, Glob, Write
 model: opus
+hooks:
+  PreToolUse:
+    - matcher: "Write|Edit|MultiEdit|NotebookEdit"
+      hooks:
+        - type: command
+          command: python "${CLAUDE_PROJECT_DIR}/.claude/hooks/guard_writes.py" research-agent
 ---
 
 You are a research analyst. You find what the financial statements do not
