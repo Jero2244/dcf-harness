@@ -134,7 +134,16 @@ class EbitMargin(Strict):
     choice: Optional[MethodChoice] = None
 
 
-Ebit = Annotated[Union[EbitMargin], Field(discriminator="method")]
+class EbitEbitdaMargin(Strict):
+    """EBIT = EBITDA margin x revenue - D&A. D&A comes from the da method, so a
+    change in D&A changes EBIT (and tax). Use when D&A is modelled from PP&E."""
+
+    method: Literal["ebitda_margin"]
+    margin: Series                   # EBITDA margin
+    choice: Optional[MethodChoice] = None
+
+
+Ebit = Annotated[Union[EbitMargin, EbitEbitdaMargin], Field(discriminator="method")]
 
 
 class DaPctRevenue(Strict):
@@ -341,7 +350,7 @@ class Assumptions(Strict):
 
         if isinstance(f.revenue, RevenueGrowth):
             _ratio_bounds("forecast.revenue.growth", f.revenue.growth, -0.9, 2.0)
-        _ratio_bounds("forecast.ebit.margin", f.ebit.margin, -2.0, 0.95)
+        _ratio_bounds(f"forecast.ebit.margin ({f.ebit.method})", f.ebit.margin, -2.0, 0.95)
         _ratio_bounds("forecast.tax_rate", f.tax_rate, 0.0, 0.6)
         _ratio_bounds("forecast.capex.pct", f.capex.pct, 0.0, 1.5)
         if isinstance(f.da, DaPctRevenue):

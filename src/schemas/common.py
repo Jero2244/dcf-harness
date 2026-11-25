@@ -3,7 +3,7 @@
 Rule: every number that enters the model carries a source. A source is a
 string with a prefix that the validator knows how to resolve:
 
-    filing:<file>.pdf p.<n>     page in companies/<T>/raw/
+    filing:<file> p.<n>         page in companies/<T>/raw/ (pdf/htm/txt; p.12 or p.F-41)
     data:<key>                  key in a cached data pull
     accounting:<acc-NNN>        item in accounting/items.yaml
     research:<fact-NNN>         fact in research/dossier.yaml
@@ -20,7 +20,7 @@ from enum import Enum
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 SOURCE_PATTERN = re.compile(
-    r"^(filing:\S+\.pdf p\.\d+(-\d+)?"
+    r"^(filing:\S+\.(pdf|htm|html|txt) p\.(F-)?\d+(-(F-)?\d+)?"
     r"|data:\S+"
     r"|accounting:acc-\d{3}"
     r"|research:(fact|drv|doc)-\d{3}"

@@ -2,7 +2,7 @@
 
 Each function receives the component's assumptions and a context dict with
 the series computed so far, and returns a list with one value per year.
-Order of evaluation: revenue -> ebit -> capex -> da -> nwc.
+Order of evaluation: revenue -> capex -> da -> ebit -> nwc.
 
 To add a method:
 1. Add a pydantic class with a new `method` literal in schema.py.
@@ -56,6 +56,11 @@ def revenue_explicit(spec, ctx):
 @register("ebit", "margin")
 def ebit_margin(spec, ctx):
     return [m * r for m, r in zip(spec.margin.values, ctx["revenue"])]
+
+
+@register("ebit", "ebitda_margin")
+def ebit_ebitda_margin(spec, ctx):
+    return [m * r - d for m, r, d in zip(spec.margin.values, ctx["revenue"], ctx["da"])]
 
 
 # ---------------------------------------------------------------- capex

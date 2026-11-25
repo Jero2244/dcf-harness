@@ -217,9 +217,9 @@ def value(a: Assumptions) -> Result:
                                      if a.base.ppe_non_depreciable else None),
     }
     ctx["revenue"] = methods.run("revenue", f.revenue, ctx)
-    ctx["ebit"] = methods.run("ebit", f.ebit, ctx)
     ctx["capex"] = methods.run("capex", f.capex, ctx)
     ctx["da"] = methods.run("da", f.da, ctx)
+    ctx["ebit"] = methods.run("ebit", f.ebit, ctx)
     ctx["delta_nwc"] = methods.run("nwc", f.nwc, ctx)
     taxes = tax_schedule(a, ctx["ebit"])
 

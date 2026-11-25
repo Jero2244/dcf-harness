@@ -338,3 +338,23 @@ def test_usage_limit():
 def test_carryforward_needs_nol():
     with pytest.raises(ValidationError, match="needs forecast.nol"):
         Assumptions.model_validate(loss_case("carryforward"))
+
+
+def test_ebitda_margin_method_moves_ebit_with_da():
+    d = base_case(n=2)
+    d["forecast"]["ebit"] = {"method": "ebitda_margin", "margin": ser([0.25, 0.25])}
+    r = run(d)
+    assert r.years[0].ebit == pytest.approx(250 - 50)          # D&A 5% of 1000
+    d["forecast"]["da"]["pct"] = ser([0.08, 0.08])
+    r2 = run(d)
+    assert r2.years[0].ebit == pytest.approx(250 - 80)
+    # higher D&A lowers tax only: FCFF rises by the tax shield 0.25 x 30
+    assert r2.years[0].fcff - r.years[0].fcff == pytest.approx(0.25 * 30)
+
+
+def test_filing_source_formats():
+    from src.schemas.common import SOURCE_PATTERN
+    for ok in ("filing:20-F_2025.htm p.F-41", "filing:10-K_2025.pdf p.74",
+               "filing:20-F_2025.htm p.F-32-F-33", "filing:20-F_2025.htm p.3"):
+        assert SOURCE_PATTERN.match(ok), ok
+    assert not SOURCE_PATTERN.match("filing:20-F_2025.docx p.3")
