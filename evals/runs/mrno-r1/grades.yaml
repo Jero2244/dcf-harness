@@ -1,0 +1,30 @@
+grades:
+- id: D1
+  component: Forecast (horizon 5 -> 10 years)
+  grade: ''
+  comment: ''
+- id: D2
+  component: Timing and dates
+  grade: ''
+  comment: ''
+- id: D3
+  component: WACC
+  grade: ''
+  comment: ''
+- id: D6
+  component: 'Bridge: non_operating_assets'
+  grade: ''
+  comment: ''
+- id: D7
+  component: 'Bridge: debt'
+  grade: ''
+  comment: ''
+- id: D8
+  component: 'Bridge: lease_liabilities'
+  grade: ''
+  comment: ''
+- id: D9
+  component: 'Bridge: other_claims'
+  grade: ''
+  comment: ''
+scale: better | defensible | weak | wrong

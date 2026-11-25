@@ -1,0 +1,247 @@
+# MRNO - Murano Global Investments PLC. FCFF DCF in USD thousands.
+# Scope (PROVISIONAL, see OPEN_QUESTIONS.md Q1): the three operating hotels (Andaz and Mondrian
+# Mexico City; GIC I Cancun, 400 rooms open + 166 rooms due Q3 2026). The GIC residential condos,
+# GIC II and Bajamar are outside the operating forecast. Held-for-sale land and investment
+# property are in the bridge at carrying value.
+# Conversion: history.json is Refinitiv in USD millions (income statement at average rates,
+# balance sheet at year-end rates, accounting/items.yaml header). Model units are USD thousands:
+# every history value is multiplied by 1,000 (a change of unit, no FX). Filing peso amounts are
+# used only through accounting items that state the rate Ps.17.9528/USD (20-F p.10).
+
+meta:
+  ticker: MRNO
+  as_of: 2026-06-21
+  valuation_date: 2025-12-31
+  first_fy_end: 2026-12-31
+  horizon_years: 10
+  currency: USD
+  units: thousands
+  inflation_basis: nominal
+  reporting_framework: IFRS
+
+timing:
+  mid_year: true
+  stub: prorate
+  day_count: act/365
+
+base:
+  revenue:
+    value: 59550
+    source: "derived:revenue_last"
+    rationale: "FY2025 revenue USD 59.55m in history.json, entered in USD thousands. Filing: Ps.1,140.5m (p.F-4) at the Refinitiv average rate (acc-006)."
+  nwc:
+    value: -27900
+    source: "derived:nwc_operating"
+    rationale: "Operating NWC at FY2025 (USD -27.9m in history.json, entered in thousands). Not used by the provisional NWC method (change_pct_revenue_change); kept for the normalisation sensitivity in OPEN_QUESTIONS Q4."
+  ppe_net:
+    value: 719930
+    source: "derived:ppe_net_last"
+    rationale: "Net PP&E incl. right-of-use assets at FY2025, revalued amounts under IAS 16 (acc-001); USD 719.93m in history.json, entered in thousands."
+  ppe_non_depreciable:
+    value: 410300
+    source: "derived:land_and_cip_last"
+    rationale: "Land plus construction in process at FY2025 (USD 410.30m in history.json): not depreciated (IAS 16, acc-018)."
+
+forecast:
+  revenue:
+    method: growth
+    growth:
+      values: [0.12, 0.25, 0.10, 0.07, 0.05, 0.045, 0.04, 0.035, 0.03, 0.025]
+      source: "judgment:dcf-analyst + research:fact-004 + research:fact-006 + research:fact-008 + research:fact-038 + research:fact-012 + research:fact-036"
+      rationale: >
+        PROVISIONAL (OPEN_QUESTIONS Q3). Capacity-led ramp-up. 2026: 166 more GIC I rooms open in Q3 2026
+        (fact-004) on top of the 400 Vivid rooms, partly offset by the Hyatt-to-Ennismore operator change
+        (fact-012) and weaker Cancun air traffic in 2025 (fact-036). 2027: first full year of 566 rooms
+        (GIC I was Ps.561.5m of Ps.1,140.5m revenue in 2025, fact-010, p.F-4). 2028-2030: occupancy at
+        Vivid (68.7%, fact-006) and Mondrian CDMX (52.5%, fact-009) moves toward the Cancun market level
+        (74%, fact-038); Andaz is already at 76.2% (fact-008). Then a fade to terminal growth.
+    choice:
+      diagnostics: ["derived:revenue_growth", "diagnostics.ramp_up_years"]
+      rejected:
+        - {method: explicit, reason: "no contract book or guidance gives revenue levels (dossier gaps)"}
+  ebit:
+    method: ebitda_margin
+    margin:
+      values: [-0.02, 0.10, 0.18, 0.22, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25]
+      source: "judgment:dcf-analyst + derived:ebitda_margin + research:fact-039 + research:fact-040"
+      rationale: >
+        PROVISIONAL (OPEN_QUESTIONS Q3). EBITDA margin was -10.7% in 2025 (derived:ebitda_margin) in the
+        first full year of Vivid. 2026 stays near break-even: operator change, opening costs of 166 rooms,
+        restructuring fees (Ps.141.4m of fees in 2025, acc-006). Ramp to a stabilised 25% by 2030, below
+        Playa's company-level adjusted EBITDA margin of 28.5% (fact-040) and its Cancun owned-resort margin
+        of 34.5% (fact-039), because Murano is smaller, has Mexico City business hotels and carries
+        public-company overhead. FF&E replacement reserve is expensed inside EBITDA (p.F-4, acc-032).
+        Debtwire reported very weak operating results at the Cancun assets in October 2025 (fact-053), so 2026
+        stays negative. FX: the forecast is in USD at the FY2025 translation basis (Refinitiv average rate,
+        accounting/items.yaml header) and assumes no real change in MXN/USD. About half of revenue (Mexico
+        City) and most costs are in MXN, while GIC revenue is in USD (fact-010, fact-011, drv-001), so a
+        stronger peso lowers the margin. This is not modelled separately and is a risk in the report.
+    choice:
+      diagnostics: ["derived:ebitda_margin", "derived:da_pct_revenue"]
+      rejected:
+        - {method: margin, reason: "D&A is modelled from PP&E (ppe_rollforward); method card requires ebitda_margin"}
+  tax_rate:
+    values: [0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30, 0.30]
+    source: "research:fact-049 + accounting:acc-030"
+    rationale: "Mexican statutory income tax rate of 30% (p.F-47); all hotel operations are in Mexico."
+  losses: carryforward
+  nol:
+    opening:
+      value: 0
+      source: "accounting:acc-030"
+      rationale: >
+        PROVISIONAL (OPEN_QUESTIONS Q5). Unrecognised tax losses are Ps.1,904.8m (USD 106.10m, acc-030), but
+        part expires in 2028 and losses held in trusts can be used only by those trusts (p.F-50). It is not
+        known which entities hold them, so the opening balance is set to zero. New forecast losses build a NOL.
+    usage_limit: 1.0
+  da:
+    method: ppe_rollforward
+    existing_life:
+      value: 30
+      source: "filing:20-F_2025.txt p.F-23 + accounting:acc-001 + judgment:dcf-analyst"
+      rationale: >
+        Depreciable PP&E is mostly revalued buildings (USD 288.85m of the depreciable base, acc-001) with a
+        35-40 year life (p.F-23), opened 2023-2024; FF&E (5 years) and right-of-use assets are small. A 30-year
+        blended remaining life gives economic depreciation of the buildings. Year-1 D&A is below FY2025
+        (USD 15.06m) because the 2-year OS&E and 5-year FF&E are mostly depreciated (p.102, acc-018).
+        In the terminal value (ronic) D&A acts as the steady-state maintenance reinvestment.
+    new_life:
+      value: 15
+      source: "judgment:dcf-analyst"
+      rationale: "Mix of the 166-room completion (building works, long life) and later maintenance capex (FF&E, 5-10 years)."
+    first_year: half
+    choice:
+      diagnostics: ["diagnostics.ppe_net_last", "diagnostics.land_and_cip_last"]
+      rejected:
+        - {method: pct_revenue, reason: "asset-heavy hotel owner with a fixed asset base; D&A should not grow with revenue"}
+  capex:
+    method: pct_revenue
+    pct:
+      values: [0.22, 0.03, 0.03, 0.04, 0.05, 0.06, 0.08, 0.10, 0.11, 0.13]
+      source: "research:fact-014 + accounting:acc-032 + judgment:dcf-analyst"
+      rationale: >
+        PROVISIONAL (OPEN_QUESTIONS Q6). 2026: completion of the 166 GIC I rooms under the US$15.0m
+        guaranteed-maximum-price contract (fact-014, Feb 2026-Feb 2027) plus small maintenance; the
+        percentage gives 2026 capex of USD 14.7m in run 20261125T230459Z, close to the contract amount. The
+        contract amount includes VAT; that VAT is not in the year-end VAT receivable, so its recovery is
+        not modelled (review rev-015, immaterial). 2027-2029: 3-4% of revenue for building and systems capex
+        on hotels opened in 2023-2024; the FF&E replacement reserve is already expensed in EBITDA
+        (Ps.35.4m in 2025, p.F-4, acc-032). 2030-2035: capex rises for the first renovation of buildings and
+        hard goods (buildings 35-40 years, p.F-23), not for FF&E, which the expensed reserve covers (review
+        rev-013). Capex reaches the D&A level in 2035 (run 20261125T232046Z: capex 15,906 vs D&A 15,461), so
+        the explicit period matches the ronic terminal value (review rev-001). D&A is still rising in 2035,
+        so this is an approximate steady state (rev-014). The low-capex alternative (3% throughout) is
+        OPEN_QUESTIONS Q6 (c).
+        The US$42.7m condo contract (fact-015) is outside scope (OPEN_QUESTIONS Q1).
+  nwc:
+    method: change_pct_revenue_change
+    pct:
+      values: [-0.15, -0.15, -0.15, -0.15, -0.15, -0.15, -0.15, -0.15, -0.15, -0.15]
+      source: "judgment:dcf-analyst + derived:delta_nwc"
+      rationale: >
+        PROVISIONAL (OPEN_QUESTIONS Q4). NWC released cash in every year since 2023 (derived:delta_nwc), but
+        the 2024-2025 releases are inflated by distress (unpaid suppliers and leases, acc-028) and by debt-like
+        items in current liabilities (related-party loans, deferred underwriting fee, acc-024, acc-025). Only
+        advance deposits and payables that grow with revenue are kept: 15% of the revenue increase. The
+        debt-like items are deducted once, in bridge.other_claims, and are not paid through NWC.
+    choice:
+      diagnostics: ["derived:nwc_pct_revenue", "derived:delta_nwc_pct_revenue", "diagnostics.nwc_sign"]
+      rejected:
+        - {method: level_pct_revenue, reason: "the 2025 level (-46.9% of revenue) contains distress payables and debt-like items; holding it would release cash with growth (sensitivity in Q4)"}
+
+wacc:
+  risk_free:
+    value: 0.0418
+    source: "research:fact-044"
+    rationale: "10-year US Treasury par yield on 2025-12-31; the cash flows are in USD."
+  erp:
+    value: 0.0423
+    source: "research:fact-045"
+    rationale: "Damodaran implied US equity risk premium at the start of 2026 (published January 2026, before as_of)."
+  beta:
+    value: 1.08
+    source: "research:fact-048"
+    rationale: "Damodaran January 2026 US Hotel/Gaming levered beta (63 firms) at the industry D/E of 39.75%, which is also the target structure in debt_weight."
+  country_risk:
+    value: 0.0246
+    source: "research:fact-046"
+    rationale: "Damodaran January 2026 country risk premium for Mexico (Baa2); all assets and operations are in Mexico and the beta is US-based."
+  cost_of_debt_pretax:
+    value: 0.13
+    source: "research:fact-019 + accounting:acc-023"
+    rationale: >
+      PROVISIONAL (OPEN_QUESTIONS Q11). The company is IN DEFAULT (fact-020). Target-structure cost of debt set at the 2031 Notes contractual
+      all-in coupon (11% cash + 2% PIK, fact-019); this is a floor for a distressed issuer (estimate-wacc skill).
+      Bank loans are SOFR+3.5-4.25% and Finamo/Exitus 15% (acc-023).
+  tax_rate_marginal:
+    value: 0.30
+    source: "research:fact-049"
+    rationale: "Mexican statutory rate; overstated as a shield while the company has losses."
+  debt_weight:
+    value: 0.28
+    source: "research:fact-048 + judgment:dcf-analyst"
+    rationale: >
+      PROVISIONAL (OPEN_QUESTIONS Q11). Target D/(D+E) for a stabilised hotel owner, consistent with the Damodaran Hotel/Gaming D/E of 39.75%
+      (fact-048) used for the levered beta. Not the current structure: the company is in default and book
+      debt exceeds the DCF value of the hotels.
+
+terminal:
+  method: gordon
+  growth:
+    value: 0.0225
+    source: "research:fact-050"
+    rationale: "PROVISIONAL (OPEN_QUESTIONS Q6). US 10-year breakeven inflation on 2025-12-31: price growth only, room capacity is fixed after 2026."
+  reinvestment: ronic
+  ronic:
+    value: 0.10618
+    source: "judgment:dcf-analyst"
+    rationale: "PROVISIONAL (OPEN_QUESTIONS Q6). RONIC equal to the WACC of run 20261125T230459Z (10.618%): no moat and historical ROIC is negative (derived:roic_pretax), so growth after the horizon adds no value (terminal card)."
+
+bridge:
+  cash:
+    value: 15200
+    source: "derived:cash_last"
+    rationale: "Cash, equivalents and restricted cash at FY2025 (USD 15.2m in history.json; Ps.273.7m, p.F-3). Restricted cash included: provisional, it may be trapped in debt service accounts."
+  debt:
+    value: 619720
+    source: "accounting:acc-023"
+    rationale: >
+      Full creditor claim at 2025-12-31 at Ps.17.9528/USD: gross principal USD 558.55m + accrued unpaid
+      interest USD 51.06m + lease liabilities USD 10.11m (acc-023, acc-028). Book value (not a recovery
+      value) - PROVISIONAL, OPEN_QUESTIONS Q2. Leases are inside this figure, so lease_liabilities is left empty.
+  non_operating_assets:
+    value: 227460
+    source: "derived:non_operating_assets_last + derived:receivables_tax"
+    rationale: >
+      PROVISIONAL (OPEN_QUESTIONS Q1, Q10). Sum of: assets held for sale (land units 3 and 5, USD 125.73m, acc-003) plus Baja investment property
+      (USD 78.59m, acc-031) = USD 204.32m (derived:non_operating_assets_last), at carrying value, neither
+      produces forecast revenue; plus the VAT receivable from GIC construction, USD 23.14m (Ps.416.7m, p.F-3;
+      review rev-004), recoverable from the tax authority and not used by the NWC method. The NAFIN and
+      Finamo debt that the land is meant to settle stays in debt (no netting). The tax on the land transfer
+      is in other_claims; the USD 22.0m deferred tax on the Baja land is not deducted because no sale is
+      planned (p.F-38; OPEN_QUESTIONS Q10).
+  other_claims:
+    value: 51840
+    source: "accounting:acc-024 + accounting:acc-025 + accounting:acc-026 + accounting:acc-029 + accounting:acc-003 + filing:20-F_2025.txt p.F-37"
+    rationale: >
+      Debt-like claims, sum of: related-party loans USD 11.03m (acc-024), deferred underwriting fee USD 3.00m
+      (acc-025), unpaid Exitus equity kicker USD 3.10m (acc-026), warrants liability USD 0.44m (acc-029), and
+      the deferred tax of USD 34.27m (Ps.615.3m) on the held-for-sale land, which becomes payable when the land
+      is transferred to NAFIN and Finamo (p.F-37, acc-003; review rev-002). PROVISIONAL: consistent with the
+      zero opening NOL (OPEN_QUESTIONS Q5).
+      Key money and condo down payments (acc-027) are not included (OPEN_QUESTIONS Q2).
+  shares_diluted:
+    value: 79718.832
+    source: "research:fact-030"
+    rationale: "PROVISIONAL (OPEN_QUESTIONS Q9). 79,718,832 shares at 2025-12-31 (p.125), in thousands to match the units. Warrants (US$11.50 strike) are far out of the money and carried as a liability (acc-029); no dilution added."
+
+overrides:
+  - check: margin_above_history
+    justification: >
+      All history years are pre-opening or ramp-up: Vivid opened April 2024 (acc-013) and Andaz occupancy rose
+      from 58.6% to 76.2% in one year (fact-008), so no steady historical year exists. EBITDA margin rose from
+      -64.9% (2023) to -10.7% (2025) (derived:ebitda_margin). The stabilised 25% EBITDA margin is below the
+      peer evidence of 28.5% (Playa company level, fact-040) and 34.5% (Playa Cancun owned resorts, fact-039);
+      the resulting EBIT margin (about 13%) is after D&A on revalued buildings. Weak Cancun results in 2025
+      (fact-053) are reflected in a negative 2026 margin. The level is PROVISIONAL and put to the user in
+      OPEN_QUESTIONS Q3 with 20% and 30% sensitivities.

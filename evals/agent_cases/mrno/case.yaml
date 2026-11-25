@@ -73,9 +73,9 @@ answer_key:
     note: "Mexican statutory rate 30% (p.F-47)"
   - id: shares
     path: bridge.shares_diluted.value
-    accept: [82080.0]
-    tol: 0.02
-    note: "82.08m shares at 2025 FYE; 2026 issuances are after the valuation date"
+    accept: [79718.832]
+    tol: 0.005
+    note: "79,718,832 at 31 Dec 2025 (p.F-58). 82.08m (Refinitiv) is the report-date count incl. 2026 issuances: wrong for a 2025-12-31 valuation"
   - id: base_revenue
     path: base.revenue.value
     accept: [59497.0, 63530.0]

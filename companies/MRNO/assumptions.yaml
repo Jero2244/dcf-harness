@@ -143,9 +143,11 @@ bridge:
     source: "filing:20-F_2025.htm p.F-3"
     rationale: "Due to related parties Ps.198.1m + deferred underwriting fee Ps.53.9m + warrants Ps.8.0m"
   shares_diluted:
-    value: 82080.0
-    source: "data:refinitiv!BalanceSheet!CommonSharesOutstanding2025"
-    rationale: "82.08m shares at 2025 FYE (thousands); warrants carried as a liability"
+    value: 79718.832
+    source: "filing:20-F_2025.htm p.F-58"
+    rationale: >-
+      79,718,832 shares at 31 Dec 2025 (thousands). Refinitiv's 82.08m is the count at the
+      report date and includes 2026 SEPA issuances. Warrants (strike US$11.50) are a liability.
 
 overrides:
   - check: nwc_direction_vs_history
