@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+*.egg-info/
+
+# Secrets
+.env
+*.key
+.claude/settings.local.json
+
+# Licensed or large source data: keep local, do not push
+companies/*/raw/
+companies/*/research/raw/
+standards/licensed/
+
+# Run outputs (keep locally; commit selected runs by hand if needed)
+companies/*/runs/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.spyproject/
+.vscode/
+.idea/
