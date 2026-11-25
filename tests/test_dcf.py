@@ -10,7 +10,7 @@ from src.model import methods
 from src.model.dcf import value, year_fraction
 from src.model.schema import Assumptions
 
-SRC = {"source": "judgment:test", "rationale": "test input"}
+SRC = {"source": "judgment:test", "rationale": "test input for model unit tests"}
 
 
 def sv(x):
@@ -156,7 +156,7 @@ def test_stub_prorates_first_year_and_shifts_periods():
 def test_registry_lists_methods():
     assert methods.methods_for("nwc") == ["change_pct_revenue", "change_pct_revenue_change",
                                           "level_pct_revenue", "none"]
-    assert methods.methods_for("da") == ["pct_capex", "pct_revenue"]
+    assert methods.methods_for("da") == ["pct_capex", "pct_revenue", "ppe_rollforward"]
 
 
 def test_nwc_level_method():
@@ -241,3 +241,100 @@ def test_ronic_required_for_ronic_reinvestment():
     d["terminal"] = {"method": "gordon", "growth": sv(0.02), "reinvestment": "ronic"}
     with pytest.raises(ValidationError, match="ronic"):
         Assumptions.model_validate(d)
+
+
+# ---------------------------------------------------------------- D&A: PP&E roll-forward
+
+def rollforward_case(first_year="half"):
+    d = base_case(n=3)
+    d["base"]["ppe_net"] = sv(1000.0)
+    d["base"]["ppe_non_depreciable"] = sv(200.0)      # land
+    d["forecast"]["capex"] = {"method": "pct_revenue", "pct": ser([0.10, 0.10, 0.10])}  # 100/yr
+    d["forecast"]["da"] = {"method": "ppe_rollforward", "existing_life": sv(10.0),
+                           "new_life": sv(5.0), "first_year": first_year}
+    return d
+
+
+def test_ppe_rollforward_vintages():
+    r = run(rollforward_case("half"))
+    # existing: 800/10 = 80; new: 100/5 = 20 per vintage, half in its first year
+    assert [y.da for y in r.years] == pytest.approx([80 + 10, 80 + 20 + 10, 80 + 20 + 20 + 10])
+    assert r.years[0].ppe_open == pytest.approx(1000.0)
+    assert r.years[0].ppe_close == pytest.approx(1000 + 100 - 90)
+    assert r.years[2].ppe_open == pytest.approx(r.years[1].ppe_close)
+
+
+def test_ppe_rollforward_first_year_rules():
+    assert run(rollforward_case("full")).years[0].da == pytest.approx(100.0)
+    assert run(rollforward_case("none")).years[0].da == pytest.approx(80.0)
+
+
+def test_ppe_rollforward_stops_when_fully_depreciated():
+    d = rollforward_case("full")
+    d["base"]["ppe_non_depreciable"] = sv(0.0)
+    d["forecast"]["capex"]["pct"] = ser([0.0, 0.0, 0.0])
+    d["forecast"]["da"]["existing_life"] = sv(2.5)          # 400, 400, 200
+    assert [y.da for y in run(d).years] == pytest.approx([400.0, 400.0, 200.0])
+
+
+def test_ppe_rollforward_needs_base_ppe():
+    d = rollforward_case()
+    d["base"].pop("ppe_net")
+    d["base"].pop("ppe_non_depreciable")
+    with pytest.raises(ValidationError, match="ppe_net"):
+        Assumptions.model_validate(d)
+
+
+# ---------------------------------------------------------------- tax losses
+
+def loss_case(losses, nol=None):
+    d = base_case(n=3)
+    d["forecast"]["ebit"]["margin"] = ser([-0.10, 0.05, 0.20])   # EBIT -100, 50, 200
+    d["forecast"]["losses"] = losses
+    if nol is not None:
+        d["forecast"]["nol"] = {"opening": sv(nol)}
+    return d
+
+
+def test_losses_no_shield():
+    r = run(loss_case("no_shield"))
+    assert [y.tax for y in r.years] == pytest.approx([0.0, 12.5, 50.0])
+
+
+def test_losses_immediate_credit():
+    r = run(loss_case("immediate_credit"))
+    assert [y.tax for y in r.years] == pytest.approx([-25.0, 12.5, 50.0])
+
+
+def test_losses_carryforward():
+    r = run(loss_case("carryforward", nol=30.0))
+    # NOL 30 -> +100 loss = 130; year 2 uses 50 -> 80; year 3 uses 80 -> 0
+    assert [y.nol_closing for y in r.years] == pytest.approx([130.0, 80.0, 0.0])
+    assert [y.tax for y in r.years] == pytest.approx([0.0, 0.0, 0.25 * 120])
+    # terminal value uses normal tax, not the shielded tax of the last year
+    assert r.years[-1].fcff_normal == pytest.approx(r.years[-1].fcff - 0.25 * 80)
+    assert r.terminal.pv_nol == 0.0
+
+
+def test_nol_left_after_horizon_is_valued():
+    d = loss_case("carryforward", nol=1000.0)
+    r = run(d)
+    last = r.years[-1]
+    assert last.nol_closing == pytest.approx(1000 + 100 - 50 - 200)
+    # EBIT stays 200 (g = 0): 850 is used over 4.25 years of 200
+    expected = sum(0.25 * u * 1.10 ** -(last.period + k)
+                   for k, u in enumerate([200, 200, 200, 200, 50], start=1))
+    assert r.terminal.pv_nol == pytest.approx(expected)
+    assert r.enterprise_value == pytest.approx(r.pv_explicit + r.terminal.pv + r.terminal.pv_nol)
+
+
+def test_usage_limit():
+    d = loss_case("carryforward", nol=1000.0)
+    d["forecast"]["nol"]["usage_limit"] = 0.8
+    r = run(d)
+    assert r.years[2].tax == pytest.approx(0.25 * 200 * 0.2)
+
+
+def test_carryforward_needs_nol():
+    with pytest.raises(ValidationError, match="needs forecast.nol"):
+        Assumptions.model_validate(loss_case("carryforward"))

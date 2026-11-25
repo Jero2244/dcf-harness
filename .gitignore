@@ -28,3 +28,6 @@ Thumbs.db
 
 # Reference workbooks (third-party or licensed data)
 evals/reference/*.xlsx
+
+# Derived from licensed data pulls; rebuild with python -m src.history
+companies/*/history.json

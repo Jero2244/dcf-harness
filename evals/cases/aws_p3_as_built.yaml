@@ -111,7 +111,7 @@ assumptions:
     country_risk:
       value: 0.0
       source: judgment:reference
-      rationale: US company
+      rationale: 'US company: no country risk premium'
     cost_of_debt_pretax:
       value: 0.04492703456065878
       source: data:rareliquid_p3!WACC!F17
@@ -145,15 +145,15 @@ assumptions:
     cash:
       value: 0.0
       source: judgment:reference
-      rationale: segment EV only
+      rationale: 'segment EV only: no bridge items'
     debt:
       value: 0.0
       source: judgment:reference
-      rationale: segment EV only
+      rationale: 'segment EV only: no bridge items'
     shares_diluted:
       value: 1.0
       source: judgment:reference
-      rationale: segment EV only
+      rationale: 'segment EV only: one share so per-share value = EV'
 expected:
   tolerance_rel: 1.0e-06
   wacc: 0.08331511062550083

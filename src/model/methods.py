@@ -77,6 +77,29 @@ def da_pct_capex(spec, ctx):
     return [p * c for p, c in zip(spec.pct.values, ctx["capex"])]
 
 
+@register("da", "ppe_rollforward")
+def da_ppe_rollforward(spec, ctx):
+    base = ctx["base_ppe_net"] - (ctx["base_ppe_non_depreciable"] or 0.0)
+    existing_annual = base / spec.existing_life.value
+    first = {"half": 0.5, "full": 1.0, "none": 0.0}[spec.first_year]
+    remaining_existing = base
+    vintages: list[list[float]] = []      # [annual charge, remaining book value]
+    out = []
+    for capex in ctx["capex"]:
+        da = min(existing_annual, remaining_existing)
+        remaining_existing -= da
+        for v in vintages:                 # older vintages: full-year charge
+            charge = min(v[0], v[1])
+            v[1] -= charge
+            da += charge
+        annual = capex / spec.new_life.value
+        charge = min(annual * first, capex)
+        vintages.append([annual, capex - charge])
+        da += charge
+        out.append(da)
+    return out
+
+
 # ---------------------------------------------------------------- NWC (delta; > 0 = cash outflow)
 
 @register("nwc", "level_pct_revenue")

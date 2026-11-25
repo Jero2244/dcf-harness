@@ -1,11 +1,17 @@
 """Deterministic FCFF DCF. All valuation math lives here.
 
-    FCFF = EBIT x (1 - t) + D&A - capex - delta_nwc
+    FCFF = EBIT - tax + D&A - capex - delta_nwc
 
 Timing (valuation date inside the first forecast year):
     f      = fraction of the first year left after valuation_date (1.0 if stub="none")
     year 1 = FCF x f (if stub="prorate"); discounted at f/2 (mid-year) or f (end)
     year k = discounted at f + k - 1.5 (mid-year) or f + k - 1 (end)
+
+Tax:
+    tax_normal = rate x EBIT (0 on losses unless losses="immediate_credit")
+    with losses="carryforward", losses build a NOL that offsets later EBIT.
+    The terminal value always uses tax_normal; a NOL left at the end of the
+    horizon is valued separately (pv_nol) and added to EV.
 
 Terminal value:
     gordon        value at the last flow's discount point -> same factor as the last year.
@@ -36,17 +42,25 @@ class Year:
     revenue: float
     ebit: float
     tax_rate: float
+    tax: float                   # tax paid on EBIT (after NOL use)
+    tax_normal: float            # tax without NOL effects
+    nol_used: float
+    nol_closing: float
     nopat: float
+    nopat_normal: float
     da: float
     capex: float
     delta_nwc: float
     fcff: float
+    fcff_normal: float           # FCFF with tax_normal: the base for the terminal value
     fcff_counted: float          # after stub proration
     period: float
     discount_factor: float
     pv: float
     reinvestment: float          # capex - da + delta_nwc
     sales_to_capital: float | None
+    ppe_open: float | None = None
+    ppe_close: float | None = None
 
 
 @dataclass
@@ -60,6 +74,7 @@ class TerminalOut:
     fcff_next: float | None = None
     implied_exit_multiple_ebitda: float | None = None   # from gordon, at end of year N
     implied_growth: float | None = None                 # from exit multiple
+    pv_nol: float = 0.0                                 # NOL left after the horizon
 
 
 @dataclass
@@ -131,18 +146,58 @@ def compute_wacc(a: Assumptions) -> WaccOut:
     return WaccOut(ke, kd, wd, comp, comp)
 
 
+def tax_schedule(a: Assumptions, ebit: list[float]) -> list[dict]:
+    """Tax by year under the chosen loss treatment."""
+    f = a.forecast
+    nol = f.nol.opening.value if f.nol else 0.0
+    limit = f.nol.usage_limit if f.nol else 1.0
+    out = []
+    for e, rate in zip(ebit, f.tax_rate.values):
+        normal = rate * e if (e > 0 or f.losses == "immediate_credit") else 0.0
+        used = 0.0
+        if f.losses == "carryforward":
+            if e <= 0:
+                nol += -e
+                tax = 0.0
+            else:
+                used = min(nol, e * limit)
+                nol -= used
+                tax = rate * (e - used)
+        else:
+            tax = normal
+        out.append({"tax": tax, "tax_normal": normal, "nol_used": used, "nol_closing": nol})
+    return out
+
+
 def _gordon(t: TerminalGordon, last: Year, r: float) -> tuple[float, float]:
     g = t.growth.value
     if r <= g:
         raise ValueError(f"WACC {r:.4f} <= terminal growth {g:.4f}")
     if t.reinvestment == "carry_forward":
-        fcf_next = last.fcff * (1 + g)
+        fcf_next = last.fcff_normal * (1 + g)
     else:
         ronic = t.ronic.value
         if ronic <= g:
             raise ValueError("terminal RONIC must exceed g")
-        fcf_next = last.nopat * (1 + g) * (1 - g / ronic)
+        fcf_next = last.nopat_normal * (1 + g) * (1 - g / ronic)
     return fcf_next / (r - g), fcf_next
+
+
+def _pv_nol_after_horizon(last: Year, r: float, g: float, limit: float) -> float:
+    """PV of tax saved by the NOL left at the end of the horizon.
+
+    EBIT grows at g after year N; each year the NOL offsets up to limit x EBIT.
+    Savings are discounted on the same timing as the explicit flows.
+    """
+    nol, pv, ebit = last.nol_closing, 0.0, last.ebit
+    k = 0
+    while nol > 1e-9 and ebit > 0 and k < 100:
+        k += 1
+        ebit *= (1 + g)
+        used = min(nol, ebit * limit)
+        nol -= used
+        pv += last.tax_rate * used * (1 + r) ** -(last.period + k)
+    return pv
 
 
 # ---------------------------------------------------------------- model
@@ -154,13 +209,19 @@ def value(a: Assumptions) -> Result:
     r = wacc.wacc
 
     # forecast lines, in dependency order
-    ctx: dict = {"base_revenue": a.base.revenue.value,
-                 "base_nwc": a.base.nwc.value if a.base.nwc else None}
+    ctx: dict = {
+        "base_revenue": a.base.revenue.value,
+        "base_nwc": a.base.nwc.value if a.base.nwc else None,
+        "base_ppe_net": a.base.ppe_net.value if a.base.ppe_net else None,
+        "base_ppe_non_depreciable": (a.base.ppe_non_depreciable.value
+                                     if a.base.ppe_non_depreciable else None),
+    }
     ctx["revenue"] = methods.run("revenue", f.revenue, ctx)
     ctx["ebit"] = methods.run("ebit", f.ebit, ctx)
     ctx["capex"] = methods.run("capex", f.capex, ctx)
     ctx["da"] = methods.run("da", f.da, ctx)
     ctx["delta_nwc"] = methods.run("nwc", f.nwc, ctx)
+    taxes = tax_schedule(a, ctx["ebit"])
 
     # timing
     stub = 1.0
@@ -170,12 +231,14 @@ def value(a: Assumptions) -> Result:
 
     years: list[Year] = []
     prev_rev = a.base.revenue.value
+    ppe = ctx["base_ppe_net"]
     for i in range(n):
         rev, ebit = ctx["revenue"][i], ctx["ebit"][i]
-        t = f.tax_rate.values[i]
-        nopat = ebit * (1 - t)
+        tx = taxes[i]
         da, capex, dnwc = ctx["da"][i], ctx["capex"][i], ctx["delta_nwc"][i]
+        nopat = ebit - tx["tax"]
         fcff = nopat + da - capex - dnwc
+        fcff_normal = fcff + tx["tax"] - tx["tax_normal"]
         if i == 0:
             counted = fcff * stub if a.timing.stub == "prorate" else fcff
             period = stub / 2 if a.timing.mid_year else stub
@@ -184,9 +247,18 @@ def value(a: Assumptions) -> Result:
             period = stub + i - off
         dfac = (1 + r) ** -period
         reinv = capex - da + dnwc
-        s2c = (rev - prev_rev) / reinv if reinv else None
-        years.append(Year(m.first_fy_end.year + i, rev, ebit, t, nopat, da, capex, dnwc,
-                          fcff, counted, period, dfac, counted * dfac, reinv, s2c))
+        ppe_open = ppe
+        ppe_close = None if ppe is None else ppe + capex - da
+        ppe = ppe_close
+        years.append(Year(
+            year=m.first_fy_end.year + i, revenue=rev, ebit=ebit, tax_rate=f.tax_rate.values[i],
+            tax=tx["tax"], tax_normal=tx["tax_normal"], nol_used=tx["nol_used"],
+            nol_closing=tx["nol_closing"], nopat=nopat, nopat_normal=ebit - tx["tax_normal"],
+            da=da, capex=capex, delta_nwc=dnwc, fcff=fcff, fcff_normal=fcff_normal,
+            fcff_counted=counted, period=period, discount_factor=dfac, pv=counted * dfac,
+            reinvestment=reinv, sales_to_capital=(rev - prev_rev) / reinv if reinv else None,
+            ppe_open=ppe_open, ppe_close=ppe_close,
+        ))
         prev_rev = rev
 
     last = years[-1]
@@ -200,8 +272,10 @@ def value(a: Assumptions) -> Result:
     tout = TerminalOut(method=term.method)
     gordon = term.gordon if isinstance(term, TerminalBlend) else term
     exit_ = term.exit if isinstance(term, TerminalBlend) else term
+    g_after = 0.0
 
     if isinstance(gordon, TerminalGordon):
+        g_after = gordon.growth.value
         tv, fcf_next = _gordon(gordon, last, r)
         tout.tv_gordon, tout.fcff_next = tv, fcf_next
         tout.pv_gordon = tv * last.discount_factor
@@ -213,7 +287,7 @@ def value(a: Assumptions) -> Result:
         tout.tv_exit = tv
         tout.pv_exit = tv * end_factor
         # growth that makes a gordon TV (carry_forward) equal this exit TV at year end
-        k = last.fcff * mid_to_end
+        k = last.fcff_normal * mid_to_end
         tout.implied_growth = (tv * r - k) / (tv + k)
 
     if isinstance(term, TerminalGordon):
@@ -224,7 +298,10 @@ def value(a: Assumptions) -> Result:
         w = term.weight_gordon
         tout.pv = w * tout.pv_gordon + (1 - w) * tout.pv_exit
 
-    ev = pv_explicit + tout.pv
+    if f.losses == "carryforward" and last.nol_closing > 0:
+        tout.pv_nol = _pv_nol_after_horizon(last, r, g_after, f.nol.usage_limit)
+
+    ev = pv_explicit + tout.pv + tout.pv_nol
 
     b = a.bridge
     def v(x): return x.value if x is not None else 0.0

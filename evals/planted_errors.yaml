@@ -21,7 +21,7 @@
   found_in: [rareliquid p1 names wacc/tgr -> 2024.07.27 - Chipotle DCF.xlsx]
   impact: "8.4806% used vs 8.4390% computed; about -0.7% on value"
   catch_with:
-    validator: "warn if wacc.discount_rate_override differs from components by > 5bp"
+    validator: "warn if wacc.discount_rate_override differs from components (any gap)"
     reviewer: "wacc: rate used must equal rate built"
 
 - id: exit_tv_discounted_mid_year

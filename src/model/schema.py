@@ -107,6 +107,8 @@ class Base(Strict):
 
     revenue: Sourced
     nwc: Optional[Sourced] = None    # NWC level at last FYE (for nwc.level_pct_revenue)
+    ppe_net: Optional[Sourced] = None              # net PP&E at last FYE (da.ppe_rollforward)
+    ppe_non_depreciable: Optional[Sourced] = None  # land, CIP not yet in use: part of ppe_net
 
 
 # ---------------------------------------------------------------- forecast components
@@ -147,7 +149,29 @@ class DaPctCapex(Strict):
     choice: Optional[MethodChoice] = None
 
 
-Da = Annotated[Union[DaPctRevenue, DaPctCapex], Field(discriminator="method")]
+class DaPpeRollforward(Strict):
+    """Straight-line D&A by vintage.
+
+    Existing assets: (base.ppe_net - base.ppe_non_depreciable) / existing_life per year.
+    New capex: capex_v / new_life per year, from year v (first_year rule) until used up.
+    Use for asset-heavy companies (hotels, telecom, utilities, airlines).
+    """
+
+    method: Literal["ppe_rollforward"]
+    existing_life: Sourced           # remaining useful life of existing assets, years
+    new_life: Sourced                # useful life of new capex, years
+    first_year: Literal["half", "full", "none"] = "half"
+    choice: Optional[MethodChoice] = None
+
+    @model_validator(mode="after")
+    def _lives(self) -> "DaPpeRollforward":
+        for name in ("existing_life", "new_life"):
+            if not 1 <= getattr(self, name).value <= 100:
+                raise ValueError(f"da.{name} must be between 1 and 100 years")
+        return self
+
+
+Da = Annotated[Union[DaPctRevenue, DaPctCapex, DaPpeRollforward], Field(discriminator="method")]
 
 
 class CapexPctRevenue(Strict):
@@ -197,6 +221,13 @@ Nwc = Annotated[
 ]
 
 
+class Nol(Strict):
+    """Tax loss carryforward on operating income."""
+
+    opening: Sourced                 # NOL balance at last FYE (from the tax note)
+    usage_limit: float = Field(1.0, gt=0, le=1)  # share of taxable income a NOL can offset (US: 0.8)
+
+
 class Forecast(Strict):
     revenue: Revenue
     ebit: Ebit
@@ -204,6 +235,12 @@ class Forecast(Strict):
     da: Da
     capex: Capex
     nwc: Nwc
+    # How negative EBIT is taxed:
+    #   no_shield        tax = 0 on losses, nothing carried forward (conservative)
+    #   immediate_credit tax = rate x EBIT even if negative (losses offset other group profit)
+    #   carryforward     losses build a NOL that offsets later profits (needs `nol`)
+    losses: Literal["no_shield", "immediate_credit", "carryforward"] = "no_shield"
+    nol: Optional[Nol] = None
 
 
 # ---------------------------------------------------------------- WACC, terminal, bridge
@@ -314,4 +351,15 @@ class Assumptions(Strict):
 
         if isinstance(f.nwc, NwcLevelPctRevenue) and self.base.nwc is None:
             raise ValueError("nwc.level_pct_revenue needs base.nwc (last actual NWC level)")
+        if isinstance(f.da, DaPpeRollforward) and self.base.ppe_net is None:
+            raise ValueError("da.ppe_rollforward needs base.ppe_net")
+        if self.base.ppe_non_depreciable and self.base.ppe_net is None:
+            raise ValueError("base.ppe_non_depreciable needs base.ppe_net")
+        if (self.base.ppe_non_depreciable and self.base.ppe_net
+                and self.base.ppe_non_depreciable.value > self.base.ppe_net.value):
+            raise ValueError("base.ppe_non_depreciable exceeds base.ppe_net")
+        if f.losses == "carryforward" and f.nol is None:
+            raise ValueError("forecast.losses=carryforward needs forecast.nol (opening balance)")
+        if f.nol is not None and f.losses != "carryforward":
+            raise ValueError("forecast.nol is set but forecast.losses is not carryforward")
         return self

@@ -107,7 +107,7 @@ assumptions:
     country_risk:
       value: 0.0
       source: judgment:reference
-      rationale: US company
+      rationale: 'US company: no country risk premium'
     cost_of_debt_pretax:
       value: 0.04492703456065878
       source: data:rareliquid_p1!WACC!F17

@@ -82,7 +82,7 @@ def p1_case(fix_wacc: bool, fix_nwc: bool) -> dict:
             "risk_free": s(k["F11"].value, "data:rareliquid_p1!WACC!F11"),
             "erp": s(k["F13"].value, "data:rareliquid_p1!WACC!F13"),
             "beta": s(k["F12"].value, "data:rareliquid_p1!WACC!F12"),
-            "country_risk": s(0.0, "judgment:reference", "US company"),
+            "country_risk": s(0.0, "judgment:reference", "US company: no country risk premium"),
             "cost_of_debt_pretax": s(k["F17"].value, "data:rareliquid_p1!WACC!F17"),
             "tax_rate_marginal": s(k["F18"].value, "data:rareliquid_p1!WACC!F18"),
             "debt_weight": s(k["F16"].value, "data:rareliquid_p1!WACC!F16"),
@@ -140,7 +140,7 @@ def p3_aws_case() -> dict:
             "erp": s(k["F13"].value, "data:rareliquid_p3!WACC!F13"),
             "beta": s(k["F12"].value, "data:rareliquid_p3!WACC!F12",
                       "relevered peer beta; reference relevers with net debt but weights use gross debt"),
-            "country_risk": s(0.0, "judgment:reference", "US company"),
+            "country_risk": s(0.0, "judgment:reference", "US company: no country risk premium"),
             "cost_of_debt_pretax": s(k["F17"].value, "data:rareliquid_p3!WACC!F17"),
             "tax_rate_marginal": s(k["F18"].value, "data:rareliquid_p3!WACC!F18"),
             "debt_weight": s(k["F16"].value, "data:rareliquid_p3!WACC!F16"),
@@ -153,9 +153,10 @@ def p3_aws_case() -> dict:
                      "multiple": s(aws["K47"].value, "data:rareliquid_p3!Comps!AC22")},
         },
         # segment only: no bridge. shares = 1 so value_per_share = EV.
-        "bridge": {"cash": s(0, "judgment:reference", "segment EV only"),
-                   "debt": s(0, "judgment:reference", "segment EV only"),
-                   "shares_diluted": s(1, "judgment:reference", "segment EV only")},
+        "bridge": {"cash": s(0, "judgment:reference", "segment EV only: no bridge items"),
+                   "debt": s(0, "judgment:reference", "segment EV only: no bridge items"),
+                   "shares_diluted": s(1, "judgment:reference",
+                                       "segment EV only: one share so per-share value = EV")},
     }
     return {
         "description": "rareliquid AMZN part 3, AWS segment (blend 80% gordon / 20% exit)",
