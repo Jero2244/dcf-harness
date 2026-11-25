@@ -55,3 +55,14 @@ def test_aws_p3_exit_leg_differs_only_by_discount_timing():
     assert r.terminal.pv_exit == pytest.approx(ref_mid * (1 + w) ** -0.5, rel=1e-9)
     expected_ev = e["reference_ev_blend"] + (1 - wg) * ref_mid * ((1 + w) ** -0.5 - 1)
     assert r.enterprise_value == pytest.approx(expected_ev, rel=1e-9)
+
+
+def test_mrno_v3_matches_live_model():
+    """User's MRNO model: equal to the workbook once the stale hard-coded FCFF is replaced."""
+    case, r = load("mrno_v3")
+    e = case["expected"]
+    assert r.wacc.wacc == pytest.approx(e["wacc"], rel=1e-9)
+    assert r.enterprise_value == pytest.approx(e["enterprise_value"], rel=1e-9)
+    assert r.value_per_share == pytest.approx(e["value_per_share"], rel=1e-9)
+    # the stale cells cost 2,501 of EV in the workbook
+    assert e["enterprise_value"] - e["reference_ev"] == pytest.approx(2501.3, abs=0.1)

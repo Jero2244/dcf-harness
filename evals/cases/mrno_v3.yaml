@@ -1,0 +1,156 @@
+description: 'MRNO (user''s model v3, 2026-06-21): FCFF DCF, thousands of USD'
+planted_errors:
+- hardcoded_stale_fcff
+- terminal_capex_below_da
+- da_rate_used_as_growth
+- nwc_total_not_sum_of_items
+- ratio_used_as_growth_rate
+- bridge_missing_cash
+- cost_of_debt_inconsistent_with_debt_price
+- external_link_comparables
+- eva_terminal_ref_errors
+- tax_no_loss_carryforward
+assumptions:
+  meta:
+    ticker: MRNO
+    as_of: 2026-06-21
+    valuation_date: 2025-12-31
+    first_fy_end: 2026-12-31
+    horizon_years: 5
+    currency: USD
+    units: thousands
+    inflation_basis: nominal
+    reporting_framework: IFRS
+  timing:
+    mid_year: false
+    stub: none
+    day_count: act/365
+  base:
+    revenue:
+      value: 59497.0
+      source: data:mrno_v3!FCF!C3
+      rationale: 2025e revenue
+  forecast:
+    revenue:
+      method: growth
+      growth:
+        values:
+        - 0.35
+        - 0.25
+        - 0.025
+        - 0.025
+        - 0.025
+        source: data:mrno_v3!FCF!D4:H4
+        rationale: ramp-up of Grand Island II, then 2.5%
+    ebit:
+      method: margin
+      margin:
+        values:
+        - -0.11702490534951077
+        - -0.00602735773727706
+        - 0.0784990941323221
+        - 0.12172384092383637
+        - 0.13321375985885378
+        source: data:mrno_v3!FCF!D8:H8
+        rationale: EBITDA margin (D6:H6) less projected D&A
+    tax_rate:
+      values:
+      - 0.0
+      - 0.0
+      - 0.3
+      - 0.3
+      - 0.3
+      source: data:mrno_v3!FCF!D9:H9
+      rationale: 30% when EBIT > 0, else 0; no loss carryforward
+    da:
+      method: pct_revenue
+      pct:
+        values:
+        - 0.19702490534951075
+        - 0.16602735773727706
+        - 0.17150090586767788
+        - 0.17827615907616362
+        - 0.1867862401411462
+        source: data:mrno_v3!FCF!D7:H7
+        rationale: 'as built: D&A grows at the prior-year D&A/PP&E ratio'
+    capex:
+      method: pct_revenue
+      pct:
+        values:
+        - 0.28400103895683504
+        - 0.035
+        - 0.035
+        - 0.035
+        - 0.035
+        source: data:mrno_v3!FCF!D12:H12
+        rationale: maintenance 3.5% of sales + Grand Island II expansion 20,000 in
+          2026
+    nwc:
+      method: change_pct_revenue
+      pct:
+        values:
+        - 0.044472327762587645
+        - 0.026860368073272235
+        - 0.019784277959050914
+        - 0.014572311641197253
+        - 0.010733384711218428
+        source: data:mrno_v3!FCF!D13:H13
+        rationale: 'as built: NOWC block, totals grown at the NOWC/sales ratio'
+  wacc:
+    risk_free:
+      value: 0.0452
+      source: data:mrno_v3!EVA!U6
+      rationale: US 10Y
+    erp:
+      value: 0.05
+      source: data:mrno_v3!EVA!U10
+      rationale: as in reference model
+    beta:
+      value: 1.1976
+      source: data:mrno_v3!EVA!U9
+      rationale: 'Hamada relevered: unlevered 0.80 at D/E 0.71 (comps average)'
+    country_risk:
+      value: 0.025
+      source: data:mrno_v3!EVA!U11
+      rationale: Mexico, EMBI
+    cost_of_debt_pretax:
+      value: 0.1404
+      source: data:mrno_v3!EVA!U13
+      rationale: contractual rate
+    tax_rate_marginal:
+      value: 0.3
+      source: data:mrno_v3!EVA!U8
+      rationale: as in reference model
+    debt_weight:
+      value: 0.41520467836257313
+      source: data:mrno_v3!EVA!U5
+      rationale: D/(D+E) from D/E 0.71
+  terminal:
+    method: gordon
+    growth:
+      value: 0.025
+      source: data:mrno_v3!FCF!C26
+      rationale: as in reference model
+    reinvestment: carry_forward
+  bridge:
+    cash:
+      value: 0.0
+      source: judgment:reference
+      rationale: 'as built: cash not added in the bridge'
+    debt:
+      value: 237360.0
+      source: data:mrno_v3!FCF!C34:C36
+      rationale: total debt 552,000 at 43% of face (market value of distressed debt)
+    shares_diluted:
+      value: 82000.0
+      source: data:mrno_v3!FCF!C39
+      rationale: thousands of shares
+expected:
+  tolerance_rel: 1.0e-06
+  wacc: 0.11687649122807017
+  reference_ev: 191909.4018988984
+  reference_value_per_share: -0.5542755865988002
+  stale_fcff_pv_adjustment: 2501.2840949168994
+  enterprise_value: 194410.68599381528
+  value_per_share: -0.5237721220266429
+  note: reference EV uses stale hard-coded FCFF for 2028-2029 (FCF!F20:G20)

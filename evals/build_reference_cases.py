@@ -14,6 +14,7 @@ amzn_p1_as_built   reproduces part 1 exactly, with both of its errors:
 amzn_p1_wacc_fixed discount rate from the AMZN WACC sheet; NWC error kept
 amzn_p1_all_fixed  both errors corrected
 aws_p3_as_built    the AWS segment of part 3 (perpetuity + exit-multiple blend)
+mrno_v3            the user's MRNO valuation, latest version (FCF_EVA_MRNO_v3.xlsx)
 """
 
 from __future__ import annotations
@@ -174,12 +175,99 @@ def p3_aws_case() -> dict:
     }
 
 
+def mrno_v3_case() -> dict:
+    """User's own MRNO valuation (FCF_EVA_MRNO_v3.xlsx, saved 2026-06-21), thousands of USD.
+
+    The reference discounts the explicit years with FCF!row 20, which holds
+    hard-coded FCFF values. Two of them (2028, 2029) are stale and differ from
+    the live FCFF in row 14. The harness computes FCFF from components, so it
+    matches the live row 14. `expected` carries the exact adjustment.
+    """
+    w = wb("FCF_EVA_MRNO_v3.xlsx")
+    f, e = w["FCF"], w["EVA"]
+    tag = "data:mrno_v3!FCF"
+    cols = "DEFGH"  # 2026p..2030p
+    rev = cells(f, cols, 3)
+    ebit = cells(f, cols, 8)
+    tax = [(-t / b if b > 0 else 0.0) for t, b in zip(cells(f, cols, 9), ebit)]
+    a = {
+        "meta": {
+            "ticker": "MRNO", "as_of": date(2026, 6, 21), "valuation_date": date(2025, 12, 31),
+            "first_fy_end": date(2026, 12, 31), "horizon_years": 5, "currency": "USD",
+            "units": "thousands", "inflation_basis": "nominal", "reporting_framework": "IFRS",
+        },
+        "timing": {"mid_year": False, "stub": "none", "day_count": "act/365"},
+        "base": {"revenue": s(f["C3"].value, f"{tag}!C3", "2025e revenue")},
+        "forecast": {
+            "revenue": {"method": "growth", "growth": series(
+                cells(f, cols, 4), f"{tag}!D4:H4", "ramp-up of Grand Island II, then 2.5%")},
+            "ebit": {"method": "margin", "margin": series(
+                [x / r for x, r in zip(ebit, rev)], f"{tag}!D8:H8",
+                "EBITDA margin (D6:H6) less projected D&A")},
+            "tax_rate": series(tax, f"{tag}!D9:H9", "30% when EBIT > 0, else 0; no loss carryforward"),
+            "da": {"method": "pct_revenue", "pct": series(
+                [x / r for x, r in zip(cells(f, cols, 7), rev)], f"{tag}!D7:H7",
+                "as built: D&A grows at the prior-year D&A/PP&E ratio")},
+            "capex": {"method": "pct_revenue", "pct": series(
+                [x / r for x, r in zip(cells(f, cols, 12), rev)], f"{tag}!D12:H12",
+                "maintenance 3.5% of sales + Grand Island II expansion 20,000 in 2026")},
+            "nwc": {"method": "change_pct_revenue", "pct": series(
+                [x / r for x, r in zip(cells(f, cols, 13), rev)], f"{tag}!D13:H13",
+                "as built: NOWC block, totals grown at the NOWC/sales ratio")},
+        },
+        "wacc": {
+            "risk_free": s(e["U6"].value, "data:mrno_v3!EVA!U6", "US 10Y"),
+            "erp": s(e["U10"].value, "data:mrno_v3!EVA!U10"),
+            "beta": s(e["U9"].value, "data:mrno_v3!EVA!U9",
+                      "Hamada relevered: unlevered 0.80 at D/E 0.71 (comps average)"),
+            "country_risk": s(e["U11"].value, "data:mrno_v3!EVA!U11", "Mexico, EMBI"),
+            "cost_of_debt_pretax": s(e["U13"].value, "data:mrno_v3!EVA!U13", "contractual rate"),
+            "tax_rate_marginal": s(e["U8"].value, "data:mrno_v3!EVA!U8"),
+            "debt_weight": s(e["U5"].value, "data:mrno_v3!EVA!U5", "D/(D+E) from D/E 0.71"),
+        },
+        "terminal": {"method": "gordon", "growth": s(f["C26"].value, f"{tag}!C26"),
+                     "reinvestment": "carry_forward"},
+        "bridge": {
+            "cash": s(0.0, "judgment:reference", "as built: cash not added in the bridge"),
+            "debt": s(f["C36"].value, f"{tag}!C34:C36",
+                      "total debt 552,000 at 43% of face (market value of distressed debt)"),
+            "shares_diluted": s(f["C39"].value, f"{tag}!C39", "thousands of shares"),
+        },
+    }
+    df = cells(f, cols, 21)
+    stale = sum((live - used) * d for live, used, d in
+                zip(cells(f, cols, 14), cells(f, cols, 20), df))
+    ref_ev = float(f["C31"].value)
+    shares = float(f["C39"].value)
+    return {
+        "description": "MRNO (user's model v3, 2026-06-21): FCFF DCF, thousands of USD",
+        "planted_errors": [
+            "hardcoded_stale_fcff", "terminal_capex_below_da", "da_rate_used_as_growth",
+            "nwc_total_not_sum_of_items", "ratio_used_as_growth_rate", "bridge_missing_cash",
+            "cost_of_debt_inconsistent_with_debt_price", "external_link_comparables",
+            "eva_terminal_ref_errors", "tax_no_loss_carryforward",
+        ],
+        "assumptions": a,
+        "expected": {
+            "tolerance_rel": 1e-6,
+            "wacc": float(e["U15"].value),
+            "reference_ev": ref_ev,
+            "reference_value_per_share": float(f["C40"].value),
+            "stale_fcff_pv_adjustment": stale,
+            "enterprise_value": ref_ev + stale,
+            "value_per_share": (ref_ev + stale - float(f["C36"].value)) / shares,
+            "note": "reference EV uses stale hard-coded FCFF for 2028-2029 (FCF!F20:G20)",
+        },
+    }
+
+
 def main():
     OUT.mkdir(exist_ok=True)
     cases = {"amzn_p1_as_built": p1_case(False, False),
              "amzn_p1_wacc_fixed": p1_case(True, False),
              "amzn_p1_all_fixed": p1_case(True, True),
-             "aws_p3_as_built": p3_aws_case()}
+             "aws_p3_as_built": p3_aws_case(),
+             "mrno_v3": mrno_v3_case()}
     for name, case in cases.items():
         (OUT / f"{name}.yaml").write_text(yaml.safe_dump(case, sort_keys=False), encoding="utf-8")
         print("wrote", name)
