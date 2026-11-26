@@ -88,6 +88,7 @@ def test_relative_path(tmp_path):
 @pytest.mark.parametrize("cmd,ok", [
     ("python -m src.run companies/MRNO", True),
     ("python -m src.report companies/MRNO", True),
+    ("python -m src.sensitivity companies/MRNO", True),
     ('python -m src.tools.filings find companies/MRNO/raw/20-F_2025.txt "tax losses"', True),
     ("cat companies/MRNO/runs/LATEST && ls companies/MRNO/runs", True),
     ("grep -n debt companies/MRNO/assumptions.yaml | head -5", True),

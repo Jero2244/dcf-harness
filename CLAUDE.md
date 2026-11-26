@@ -22,6 +22,7 @@ src/history.py           Refinitiv export -> history.json (as_of enforced, anoma
 src/validate.py          errors (block) and warnings (need written overrides)
 src/run.py               the one command per valuation: companies/<T>/runs/<id>/
 src/report.py            report.md from report.template.md placeholders only
+src/sensitivity.py       tornado + WACC x g grid for the latest passed run
 src/tools/filings.py     filing to text; find facts with their page
 src/schemas/             accounting items, research dossier, review findings
 .claude/agents/          dcf-analyst, accounting-explainer, research-agent, dcf-reviewer
@@ -39,6 +40,7 @@ python -m src.tools.filings to-text companies/<T>/raw/<filing>.htm
 python -m src.tools.filings find companies/<T>/raw/<filing>.txt "<regex>"
 python -m src.history <export.xlsx> --ticker <T> --as-of <YYYY-MM-DD> --out companies/<T>/history.json
 python -m src.run companies/<T>        # exit 0 passed, 1 failed, 2 invalid input
+python -m src.sensitivity companies/<T> # runs/<id>/sensitivity.json; refuses failed runs
 python -m src.report companies/<T>     # refuses failed runs and typed numbers
 python -m pytest -q
 ```

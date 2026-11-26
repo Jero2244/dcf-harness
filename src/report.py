@@ -8,7 +8,10 @@ the run output. Typed-in numbers in the template are rejected.
 
 Placeholders: {{key}} or {{key|fmt}}
     key   dotted path into outputs.json ("enterprise_value", "wacc.wacc",
-          "years.0.revenue", "terminal.pv_nol") or "run_id".
+          "years.0.revenue", "terminal.pv_nol"), "run_id", or "sensitivity.<path>"
+          when runs/<id>/sensitivity.json exists (python -m src.sensitivity), e.g.
+          "sensitivity.tornado.0.label", "sensitivity.grid.value_per_share.2.2".
+          A null value (a case the model refused) renders as "n/a".
     fmt   money (1,234.5), money0 (1,235), pct (12.3%), pct2 (12.34%),
           x (8.2x), num4 (0.1234), year (2026). Default: money.
 
@@ -77,6 +80,8 @@ def render(template: str, outputs: dict, run_id: str) -> str:
         if fmt not in FORMATS:
             raise ValueError(f"unknown format '{fmt}' in {{{{{key}|{fmt}}}}}")
         v = _lookup(data, key)
+        if v is None:
+            return "n/a"
         return str(v) if isinstance(v, str) else FORMATS[fmt](v)
 
     return PLACEHOLDER.sub(sub, template)
@@ -91,6 +96,9 @@ def main(company_dir: str) -> int:
         print(f"REFUSED: run {latest} did not pass validation; fix it before writing the report")
         return 1
     outputs = json.loads((run / "outputs.json").read_text(encoding="utf-8"))
+    sens = run / "sensitivity.json"
+    if sens.exists():
+        outputs["sensitivity"] = json.loads(sens.read_text(encoding="utf-8"))
     try:
         text = render((root / "report.template.md").read_text(encoding="utf-8"), outputs, latest)
     except (ValueError, KeyError) as exc:

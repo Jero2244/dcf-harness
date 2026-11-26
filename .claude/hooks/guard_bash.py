@@ -14,7 +14,7 @@ import json
 import re
 import sys
 
-HARNESS = r"python3? -m src\.(run|report|history|validate|tools\.filings|model\.dcf)\b"
+HARNESS = r"python3? -m src\.(run|report|sensitivity|history|validate|tools\.filings|model\.dcf)\b"
 READ_ONLY = (r"(ls|cat|head|tail|wc|grep|rg|find|pwd|echo|sort|uniq|cut|diff|file|stat)\b"
              r"|sed -n\b|git (status|log|diff|show|rev-parse)\b|cd\b")
 FORBIDDEN = re.compile(r">|`|\$\(|\btee\b|\brm\b|\bmv\b|\bcp\b|sed\s+-i|\bchmod\b|\btouch\b"
@@ -31,7 +31,7 @@ def decide(command: str, role: str) -> tuple[bool, str]:
     for seg in re.split(r"\|\||&&|\||;", command):
         if seg.strip() and not ALLOW[role].match(seg):
             return False, (f"'{seg.strip()[:80]}' is not an allowed command. Allowed: "
-                           "python -m src.run|report|history|validate|tools.filings|model.dcf, "
+                           "python -m src.run|report|sensitivity|history|validate|tools.filings|model.dcf, "
                            "and read-only commands (ls, cat, grep, head, sed -n, git status/diff/log)")
     return True, ""
 

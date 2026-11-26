@@ -73,6 +73,14 @@ Write `report.template.md`: thesis, value bridge, key drivers and sensitivities,
 risks, open questions, then the analyst cross-check (now you may read
 `opinions`). Every number is a placeholder, e.g. `{{value_per_share|money}}`,
 `{{wacc.wacc|pct2}}`, `{{years.4.ebit|money0}}`, `{{terminal.pv_nol|money0}}`.
+Run `python -m src.sensitivity companies/<T>` on the reviewed run before you
+write the sensitivities. It writes `runs/<id>/sensitivity.json`: a tornado
+(each driver down/up by a fixed step, sorted by swing) and a WACC x terminal
+growth grid (x exit multiple if there is no Gordon part). Use its placeholders,
+e.g. `{{sensitivity.tornado.0.label}}`,
+`{{sensitivity.tornado.0.swing_per_share|money}}`,
+`{{sensitivity.grid.value_per_share.0.4|money}}`. A case the model refused
+renders as "n/a"; say why in the prose.
 Render: `python -m src.report companies/<T>`. It refuses a failed run and
 typed-in numbers.
 
