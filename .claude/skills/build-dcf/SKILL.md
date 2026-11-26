@@ -50,6 +50,26 @@ Rules for every input:
 - Convert units and currency explicitly and state the rate and its source.
 - Apply the approved lessons in `playbook/lessons/approved/` that match the company.
 
+### Scenarios and uncertainty (optional)
+
+Add them when the value depends on a discrete event (an opening date, a
+refinancing, a licence), when equity is thin against claims, or when the user
+asks. Formats: `src/scenarios.py` and `src/montecarlo.py` docstrings; paths and
+ops: `src/model/changes.py`.
+
+- `scenarios:` discrete outcomes. Each has a probability (they sum to 1),
+  `source`, `rationale` and `changes` to inputs that exist. An empty `changes`
+  list is the assumptions as they are. Every scenario must pass the validator.
+- `uncertainty:` continuous risk around the plan. One variable per input path,
+  with a distribution. Centre it on the plan (add: mean or mode 0; scale: 1).
+  If evidence says the plan is biased, fix the plan, not the distribution.
+  Correlate only where a source or the user gives a reason. Set `use_scenarios`
+  to draw the scenarios too.
+- Do not count one risk twice: a risk in a scenario does not also go in a
+  distribution tail. The spread of values never changes the WACC.
+- Probabilities and distributions are judgment. Take them from research facts
+  or ask the user (step 7) and cite `judgment:user`. Do not invent them.
+
 ## 4. Run and fix
 
 `python -m src.run companies/<T>` → `runs/<id>/` (outputs, validator, manifest).
@@ -59,6 +79,12 @@ Rules for every input:
   can decide, ask (step 7). Never justify a warning just to pass.
 - To test a choice, edit, run, compare `outputs.json` across runs, and revert.
   Report the value impact of every judgment call you raise with the user.
+- With `scenarios:`: `python -m src.scenarios companies/<T>` → `scenarios.json`
+  (value per scenario, probability-weighted value). It refuses if a scenario
+  fails the validator.
+- With `uncertainty:`: `python -m src.montecarlo companies/<T>` →
+  `montecarlo.json` (percentiles, P(value > 0), drivers). It refuses if more
+  than 5% of draws are rejected: narrow or truncate the distributions.
 
 ## 5. Review
 
@@ -81,6 +107,11 @@ e.g. `{{sensitivity.tornado.0.label}}`,
 `{{sensitivity.tornado.0.swing_per_share|money}}`,
 `{{sensitivity.grid.value_per_share.0.4|money}}`. A case the model refused
 renders as "n/a"; say why in the prose.
+With scenarios or Monte Carlo, report the range and the method together:
+`{{scenarios.weighted_value_per_share|money}}` next to the base value, P10 / P50 /
+P90 (`{{montecarlo.value_per_share.p10|money}}`), the mean minus the base
+(`{{montecarlo.mean_minus_base_per_share|money}}`), the rejected draws and the
+largest drivers. The base value stays the headline; the range describes it.
 Render: `python -m src.report companies/<T>`. It refuses a failed run and
 typed-in numbers.
 

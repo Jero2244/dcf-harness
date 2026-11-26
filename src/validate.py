@@ -76,7 +76,8 @@ class Report:
 
 def _walk_sources(obj, path=""):
     """Yield (path, Sourced|Series) for every sourced input in the assumptions."""
-    if isinstance(obj, (Sourced, Series)):
+    if isinstance(obj, (Sourced, Series)) or (
+            isinstance(obj, BaseModel) and {"source", "rationale"} <= set(type(obj).model_fields)):
         yield path, obj
         return
     if isinstance(obj, BaseModel):

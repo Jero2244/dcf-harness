@@ -92,6 +92,31 @@ def run(company_dir: str | Path) -> int:
     return 0 if report.passed else 1
 
 
+class RunRefused(Exception):
+    """The latest run cannot be used for analysis (missing, failed or stale)."""
+
+
+def latest_passed(company_dir: str | Path) -> tuple[str, Path, Assumptions, dict]:
+    """(run_id, run folder, assumptions snapshot, outputs) of the latest run, if it passed
+    and its snapshot still gives the same value (the code did not change since)."""
+    root = Path(company_dir)
+    latest_file = root / "runs" / "LATEST"
+    if not latest_file.exists():
+        raise RunRefused(f"no run yet. Run `python -m src.run {company_dir}` first")
+    run_id = latest_file.read_text(encoding="utf-8").strip()
+    folder = root / "runs" / run_id
+    manifest = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))
+    if not manifest["passed"]:
+        raise RunRefused(f"run {run_id} did not pass validation")
+    a = Assumptions.model_validate(
+        yaml.safe_load((folder / "assumptions.yaml").read_text(encoding="utf-8")))
+    outputs = json.loads((folder / "outputs.json").read_text(encoding="utf-8"))
+    if abs(value(a).value_per_share - outputs["value_per_share"]) > 1e-9:
+        raise RunRefused(f"the snapshot of run {run_id} no longer gives outputs.json (code "
+                         f"changed?). Run `python -m src.run {company_dir}` again")
+    return run_id, folder, a, outputs
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         print("usage: python -m src.run companies/<TICKER>")

@@ -321,6 +321,128 @@ class Bridge(Strict):
     shares_diluted: Sourced
 
 
+# ---------------------------------------------------------------- scenarios and uncertainty
+# Optional. dcf.value ignores them; src.scenarios and src.montecarlo read them.
+# A change moves an input that exists (see src/model/changes.py for paths and ops).
+
+NAME = r"^[a-z][a-z0-9_]*$"
+
+
+class _SourcedItem(Strict):
+    source: str
+    rationale: str = Field(min_length=20)
+
+    @field_validator("source")
+    @classmethod
+    def _src(cls, v: str) -> str:
+        return _check_source(v)
+
+
+class Change(Strict):
+    path: str                         # "wacc" or e.g. "forecast.ebit.margin.values"
+    op: Literal["set", "add", "scale"]
+    value: Union[float, list[float]]
+
+
+class Scenario(_SourcedItem):
+    """A discrete outcome (a delay, a refinancing, a lost licence) with its probability."""
+
+    name: str = Field(pattern=NAME)
+    probability: float = Field(gt=0, le=1)
+    changes: list[Change] = Field(default_factory=list)   # empty = the assumptions as they are
+
+
+class Distribution(Strict):
+    """normal: mean, sd (optional low/high truncate it). triangular: low, mode, high.
+    uniform: low, high."""
+
+    type: Literal["normal", "triangular", "uniform"]
+    mean: Optional[float] = None
+    sd: Optional[float] = None
+    low: Optional[float] = None
+    mode: Optional[float] = None
+    high: Optional[float] = None
+
+    @model_validator(mode="after")
+    def _params(self) -> "Distribution":
+        need = {"normal": {"mean", "sd"}, "triangular": {"low", "mode", "high"},
+                "uniform": {"low", "high"}}[self.type]
+        allowed = need | ({"low", "high"} if self.type == "normal" else set())
+        given = {k for k in ("mean", "sd", "low", "mode", "high") if getattr(self, k) is not None}
+        if not need <= given:
+            raise ValueError(f"{self.type} needs {sorted(need)}")
+        if given - allowed:
+            raise ValueError(f"{self.type} does not take {sorted(given - allowed)}")
+        if self.type == "normal":
+            if self.sd <= 0:
+                raise ValueError("normal sd must be > 0")
+            lo = self.low if self.low is not None else float("-inf")
+            hi = self.high if self.high is not None else float("inf")
+            if not lo < self.mean < hi:
+                raise ValueError("normal mean must lie inside (low, high)")
+        elif self.type == "triangular":
+            if not (self.low <= self.mode <= self.high and self.low < self.high):
+                raise ValueError("triangular needs low <= mode <= high and low < high")
+        elif not self.low < self.high:
+            raise ValueError("uniform needs low < high")
+        return self
+
+
+class UncertainVar(_SourcedItem):
+    """One input drawn from a distribution. op add: the draw is a shift (centre it on 0
+    for no bias); op scale: the draw is a factor (centre it on 1)."""
+
+    name: str = Field(pattern=NAME)
+    path: str
+    op: Literal["add", "scale"]
+    dist: Distribution
+
+
+class Correlation(_SourcedItem):
+    """Correlation of the normal scores of two variables (Gaussian copula)."""
+
+    a: str
+    b: str
+    rho: float = Field(gt=-1, lt=1)
+
+
+class Uncertainty(Strict):
+    draws: int = Field(5000, ge=1000, le=100000)
+    seed: int
+    use_scenarios: bool = False       # each draw first picks a scenario by its probability
+    variables: list[UncertainVar] = Field(min_length=1)
+    correlations: list[Correlation] = Field(default_factory=list)
+    market_price: Optional[Sourced] = None    # per share, for P(value > price)
+
+    @model_validator(mode="after")
+    def _names(self) -> "Uncertainty":
+        names = [v.name for v in self.variables]
+        if len(set(names)) != len(names):
+            raise ValueError("uncertainty variable names must be unique")
+        paths = [v.path for v in self.variables]
+        if len(set(paths)) != len(paths):
+            raise ValueError("two uncertainty variables change the same path")
+        if "wacc" in paths and any(p.startswith("wacc.") for p in paths):
+            raise ValueError("do not draw both 'wacc' (rate used) and a WACC component")
+        pairs = set()
+        for c in self.correlations:
+            if c.a not in names or c.b not in names or c.a == c.b:
+                raise ValueError(f"correlation {c.a}-{c.b}: names must be two different variables")
+            key = frozenset((c.a, c.b))
+            if key in pairs:
+                raise ValueError(f"correlation {c.a}-{c.b} is given twice")
+            pairs.add(key)
+        if self.correlations:
+            import numpy as np
+            idx = {n: i for i, n in enumerate(names)}
+            m = np.eye(len(names))
+            for c in self.correlations:
+                m[idx[c.a], idx[c.b]] = m[idx[c.b], idx[c.a]] = c.rho
+            if np.linalg.eigvalsh(m).min() <= 1e-10:
+                raise ValueError("the correlation matrix is not positive definite")
+        return self
+
+
 # ---------------------------------------------------------------- root
 
 
@@ -333,6 +455,12 @@ class Assumptions(Strict):
     terminal: Terminal
     bridge: Bridge
     overrides: list[dict] = Field(default_factory=list)   # validator warning justifications
+    scenarios: list[Scenario] = Field(default_factory=list)
+    uncertainty: Optional[Uncertainty] = None
+
+    def core(self) -> dict:
+        """The inputs as a dict, without scenarios and uncertainty (for changed copies)."""
+        return self.model_dump(exclude={"scenarios", "uncertainty"})
 
     @model_validator(mode="after")
     def _series(self) -> "Assumptions":
@@ -371,4 +499,32 @@ class Assumptions(Strict):
             raise ValueError("forecast.losses=carryforward needs forecast.nol (opening balance)")
         if f.nol is not None and f.losses != "carryforward":
             raise ValueError("forecast.nol is set but forecast.losses is not carryforward")
+        return self
+
+    @model_validator(mode="after")
+    def _scenarios_and_uncertainty(self) -> "Assumptions":
+        from src.model.changes import check
+        if not self.scenarios and self.uncertainty is None:
+            return self
+        d = self.core()
+        if self.scenarios:
+            names = [x.name for x in self.scenarios]
+            if len(set(names)) != len(names):
+                raise ValueError("scenario names must be unique")
+            total = sum(x.probability for x in self.scenarios)
+            if abs(total - 1.0) > 1e-6:
+                raise ValueError(f"scenario probabilities sum to {total:.6f}, not 1")
+            for x in self.scenarios:
+                for c in x.changes:
+                    msg = check(d, c.path, c.op, c.value)
+                    if msg:
+                        raise ValueError(f"scenario {x.name}: {msg}")
+        u = self.uncertainty
+        if u is not None:
+            if u.use_scenarios and not self.scenarios:
+                raise ValueError("uncertainty.use_scenarios needs scenarios")
+            for v in u.variables:
+                msg = check(d, v.path, v.op, 0.0)
+                if msg:
+                    raise ValueError(f"uncertainty variable {v.name}: {msg}")
         return self

@@ -8,10 +8,13 @@ the run output. Typed-in numbers in the template are rejected.
 
 Placeholders: {{key}} or {{key|fmt}}
     key   dotted path into outputs.json ("enterprise_value", "wacc.wacc",
-          "years.0.revenue", "terminal.pv_nol"), "run_id", or "sensitivity.<path>"
-          when runs/<id>/sensitivity.json exists (python -m src.sensitivity), e.g.
-          "sensitivity.tornado.0.label", "sensitivity.grid.value_per_share.2.2".
-          A null value (a case the model refused) renders as "n/a".
+          "years.0.revenue", "terminal.pv_nol"), "run_id", or a path into an
+          analysis file of the same run, when it exists:
+            sensitivity.<path>  runs/<id>/sensitivity.json (python -m src.sensitivity)
+            scenarios.<path>    runs/<id>/scenarios.json   (python -m src.scenarios)
+            montecarlo.<path>   runs/<id>/montecarlo.json  (python -m src.montecarlo)
+          e.g. "sensitivity.tornado.0.label", "scenarios.weighted_value_per_share",
+          "montecarlo.value_per_share.p10". A null value renders as "n/a".
     fmt   money (1,234.5), money0 (1,235), pct (12.3%), pct2 (12.34%),
           x (8.2x), num4 (0.1234), year (2026). Default: money.
 
@@ -44,9 +47,11 @@ ALLOWED_LITERAL = re.compile(
     r"|[Nn]ote\s+\d+[a-z]?(?:\s?\(\d+\))?"                     # note refs
     r"|\b\d{1,2}(?:\.\d)?[a-z]?\)"                             # list markers like 1) or (2)
     r"|^\s*\d+\.\s"                                            # numbered list items
+    r"|\bP\d{1,2}\b"                                            # percentile labels: P10, P90
     r"|\bv\d+\b|\bQ[1-4]\b|\b[A-Z]+-\d+\b|\b\d+-[A-Z]\b",     # v3, Q3, F-3, 20-F, 10-K
     re.MULTILINE,
 )
+EXTRAS = ("sensitivity", "scenarios", "montecarlo")
 NUMBER = re.compile(r"(?<![A-Za-z_{])[-+]?\$?\d[\d,]*(?:\.\d+)?%?x?")
 
 
@@ -96,9 +101,10 @@ def main(company_dir: str) -> int:
         print(f"REFUSED: run {latest} did not pass validation; fix it before writing the report")
         return 1
     outputs = json.loads((run / "outputs.json").read_text(encoding="utf-8"))
-    sens = run / "sensitivity.json"
-    if sens.exists():
-        outputs["sensitivity"] = json.loads(sens.read_text(encoding="utf-8"))
+    for extra in EXTRAS:                       # analysis files written for this run
+        f = run / f"{extra}.json"
+        if f.exists():
+            outputs[extra] = json.loads(f.read_text(encoding="utf-8"))
     try:
         text = render((root / "report.template.md").read_text(encoding="utf-8"), outputs, latest)
     except (ValueError, KeyError) as exc:

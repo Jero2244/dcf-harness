@@ -61,6 +61,15 @@ Work through every section. Write a finding only when you have evidence.
    a driver with large exposure.
 9. **Provenance.** Sources that are vague ("industry average"), that do not
    support the value, or that point to the wrong period.
+10. **Scenarios and uncertainty** (if `scenarios:` or `uncertainty:` exist; read
+   `scenarios.json` and `montecarlo.json` in the run folder). Probabilities
+   and distributions backed by a fact or a recorded user decision, not
+   invented. Distributions centred on the plan (add: 0, scale: 1). No risk
+   counted twice (in a scenario and in a distribution tail, or in the WACC
+   and in a scenario). Bounds wide enough to include the scenario outcomes
+   and the history range. Correlations with a reason. Rejected draws few and
+   explained. The report does not present the Monte Carlo mean as more
+   precise than the inputs.
 
 ## Severity
 

@@ -41,6 +41,7 @@ def test_counts_are_numbers_too(text):
     "The 2031 Notes defaulted in 2025 (20-F p.F-12, note 10).",
     "See the 20-F and Q3 results; v3 used a different method.",
     "1. Revenue\n2. Margins",
+    "The P10 and P90 values bound the range.",
 ])
 def test_allowed_literals(text):
     assert literal_numbers(text) == []

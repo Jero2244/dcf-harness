@@ -26,11 +26,11 @@ import sys
 from pathlib import Path
 from typing import Callable
 
-import yaml
 from pydantic import ValidationError
 
 from src.model.dcf import compute_wacc, value
 from src.model.schema import Assumptions
+from src.run import RunRefused, latest_passed
 
 SRC = "judgment:sensitivity"
 
@@ -202,7 +202,7 @@ def _evaluate(d: dict) -> dict:
 
 
 def tornado(a: Assumptions) -> list[dict]:
-    base = a.model_dump()
+    base = a.core()
     rate = compute_wacc(a).wacc
     base_ps = value(a).value_per_share
     rows = []
@@ -228,7 +228,7 @@ def tornado(a: Assumptions) -> list[dict]:
 
 
 def grid(a: Assumptions) -> dict:
-    base = a.model_dump()
+    base = a.core()
     rate = compute_wacc(a).wacc
     if _gordon_part(base) is not None:
         col_name, cols, perturb = "terminal_growth", GRID_GROWTH, p_terminal_growth
@@ -270,27 +270,12 @@ def _fmt(v: float | None) -> str:
 
 
 def main(company_dir: str) -> int:
-    root = Path(company_dir)
-    latest_file = root / "runs" / "LATEST"
-    if not latest_file.exists():
-        print(f"REFUSED: no run yet. Run `python -m src.run {company_dir}` first")
+    try:
+        run_id, run, a, _ = latest_passed(company_dir)
+    except RunRefused as exc:
+        print(f"REFUSED: {exc}")
         return 1
-    run_id = latest_file.read_text(encoding="utf-8").strip()
-    run = root / "runs" / run_id
-    manifest = json.loads((run / "manifest.json").read_text(encoding="utf-8"))
-    if not manifest["passed"]:
-        print(f"REFUSED: run {run_id} did not pass validation")
-        return 1
-    a = Assumptions.model_validate(
-        yaml.safe_load((run / "assumptions.yaml").read_text(encoding="utf-8")))
     out = analyse(a)
-
-    outputs = json.loads((run / "outputs.json").read_text(encoding="utf-8"))
-    if abs(out["base"]["value_per_share"] - outputs["value_per_share"]) > 1e-9:
-        print("REFUSED: the run snapshot does not reproduce outputs.json (code changed since "
-              f"run {run_id}?). Run `python -m src.run {company_dir}` again")
-        return 1
-
     out["run_id"] = run_id
     (run / "sensitivity.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
 

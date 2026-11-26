@@ -27,7 +27,8 @@ Definitions are in `.claude/agents/`. Schemas are in `src/schemas/`.
 - [x] Agent layer: dcf-analyst, role hooks, skills, run/report
 - [x] Agent evals: clean workspaces, scorecard, divergence report graded by the analyst
 - [x] Sensitivity: tornado + WACC x g grid per run (`python -m src.sensitivity`)
-- [ ] Scenarios with probabilities; then Monte Carlo (`uncertainty:` section)
+- [x] Scenarios with probabilities (`python -m src.scenarios`)
+- [x] Monte Carlo with copula correlations and scenario mixing (`python -m src.montecarlo`)
 
 ## Model
 
