@@ -159,3 +159,52 @@ def test_da_rate_drift():
     d["forecast"]["da"]["pct"] = ser([0.05, 0.06, 0.07, 0.08, 0.09])
     d["forecast"]["capex"]["pct"] = ser([0.09] * 5)
     assert "da_rate_drift" in checks(run(d))
+
+
+# ---------------------------------------------------------------- beta (estimate-wacc skill)
+
+from tests.test_dcf import peer, peers_beta  # noqa: E402
+
+
+def test_typed_beta_warns():
+    # an industry levered beta used as is (MRNO r1: Damodaran US Hotel/Gaming 1.08)
+    d = base_case(g=0.02, tg=0.02)
+    d["wacc"]["beta"] = sv(1.08)
+    rep = run(d)
+    assert "beta_not_from_peers" in {f.check for f in rep.warnings}
+    assert not rep.passed
+    d["overrides"] = [{"check": "beta_not_from_peers",
+                       "justification": "reference model reproduces the v3 workbook beta"}]
+    assert run(d).passed
+
+
+def test_small_peer_set_warns():
+    d = base_case(g=0.02, tg=0.02)
+    d["wacc"]["beta"] = peers_beta(peer("Playa Hotels", 1.1), peer("Hyatt", 1.0))
+    assert "beta_peer_set_small" in checks(run(d))
+
+
+def test_industry_aggregate_as_peer_warns():
+    d = base_case(g=0.02, tg=0.02)
+    d["wacc"]["beta"] = peers_beta(peer("Playa Hotels", 1.1), peer("Hyatt", 1.0),
+                                   peer("Damodaran US Hotel/Gaming (63 firms)", 1.08))
+    rep = run(d)
+    assert "beta_peer_is_aggregate" in checks(rep)
+    assert "beta_peer_set_small" not in checks(rep)
+
+
+def test_named_peer_set_is_quiet():
+    d = base_case(g=0.02, tg=0.02)
+    d["wacc"]["beta"] = peers_beta(peer("Playa Hotels", 1.1, 0.9), peer("Hyatt", 1.0, 0.4),
+                                   peer("Grupo Posadas", 0.9, 1.2))
+    assert not checks(run(d)) & {"beta_not_from_peers", "beta_peer_set_small",
+                                 "beta_peer_is_aggregate"}
+
+
+def test_peer_sources_are_resolved(tmp_path):
+    d = base_case(g=0.02, tg=0.02)
+    p = peer("Playa Hotels", 1.1)
+    p["source"] = "filing:missing.htm p.10"
+    d["wacc"]["beta"] = peers_beta(p, peer("Hyatt", 1.0), peer("Grupo Posadas", 0.9))
+    rep = run(d, root=tmp_path)
+    assert any(f.check == "unresolved_source" and "peers[0]" in f.path for f in rep.errors)

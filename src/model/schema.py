@@ -255,10 +255,62 @@ class Forecast(Strict):
 # ---------------------------------------------------------------- WACC, terminal, bridge
 
 
+class BetaPeer(Strict):
+    """One comparable company. The model unlevers its beta (Hamada)."""
+
+    name: str = Field(min_length=2)
+    ticker: Optional[str] = None
+    levered_beta: float
+    debt_to_equity: float            # market D/E, same debt definition as debt_weight (gross)
+    tax_rate: float                  # marginal rate of the peer's country
+    source: str
+    rationale: str = Field(min_length=3)   # why it is comparable to the company
+
+    @field_validator("source")
+    @classmethod
+    def _src(cls, v: str) -> str:
+        return _check_source(v)
+
+    @model_validator(mode="after")
+    def _bounds(self) -> "BetaPeer":
+        if not -0.5 <= self.levered_beta <= 5:
+            raise ValueError(f"peer {self.name}: levered_beta {self.levered_beta} is out of range")
+        if not 0 <= self.debt_to_equity <= 20:
+            raise ValueError(f"peer {self.name}: debt_to_equity must be in [0, 20] (a ratio)")
+        if not 0 <= self.tax_rate <= 0.6:
+            raise ValueError(f"peer {self.name}: tax_rate {self.tax_rate} looks like a percent")
+        return self
+
+    @property
+    def unlevered_beta(self) -> float:
+        return self.levered_beta / (1 + (1 - self.tax_rate) * self.debt_to_equity)
+
+
+class BetaRelevered(Strict):
+    """Unlevered peer median, relevered at wacc.debt_weight with wacc.tax_rate_marginal.
+
+    The levered beta is computed, never typed, so it moves with the target structure.
+    `rationale` explains the peer set: why these companies and not others.
+    """
+
+    method: Literal["relevered_peers"]
+    peers: list[BetaPeer] = Field(min_length=1)
+    rationale: str = Field(min_length=3)
+
+    @property
+    def unlevered(self) -> float:
+        bus = sorted(p.unlevered_beta for p in self.peers)
+        n = len(bus)
+        return bus[n // 2] if n % 2 else (bus[n // 2 - 1] + bus[n // 2]) / 2
+
+
+Beta = Union[Sourced, BetaRelevered]   # Sourced: a typed levered beta (validator warns)
+
+
 class Wacc(Strict):
     risk_free: Sourced
     erp: Sourced
-    beta: Sourced                    # levered at target weights
+    beta: Beta                       # relevered_peers: computed at the target weights
     country_risk: Sourced
     cost_of_debt_pretax: Sourced
     tax_rate_marginal: Sourced       # for the debt tax shield

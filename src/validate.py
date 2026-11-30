@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -24,7 +25,7 @@ import yaml
 from pydantic import BaseModel
 
 from src.model.dcf import Result, value
-from src.model.schema import (Assumptions, NwcNone, Series, Sourced, TerminalBlend,
+from src.model.schema import (Assumptions, BetaRelevered, NwcNone, Series, Sourced, TerminalBlend,
                               TerminalGordon)
 
 UNITS = {"units": 1.0, "thousands": 1e3, "millions": 1e6, "billions": 1e9}
@@ -44,6 +45,8 @@ DEBT_TOL = 0.10
 DA_RATE_DRIFT = 0.02
 GROWTH_GAP_TO_TERMINAL = 0.03
 TAX_BELOW_MARGINAL = 0.05
+MIN_BETA_PEERS = 3
+AGGREGATE_PEER = re.compile(r"industry|sector|average|median|index|damodaran|\bfirms\b", re.I)
 
 
 @dataclass
@@ -135,6 +138,7 @@ def check_model(a: Assumptions, r: Result, out: list[Finding]):
             "wacc_override_gap", "warning",
             f"discount rate used {r.wacc.wacc:.4%} differs from WACC built from components "
             f"{r.wacc.wacc_components:.4%}", "wacc.discount_rate_override"))
+    check_beta(a, out)
 
     # terminal value
     if r.tv_share_of_ev > TV_SHARE_MAX:
@@ -174,6 +178,30 @@ def check_model(a: Assumptions, r: Result, out: list[Finding]):
         out.append(Finding("terminal_tax_below_marginal", "warning",
                            f"terminal-year tax rate {f.tax_rate.values[-1]:.0%} is below the "
                            f"marginal rate {marginal:.0%}", "forecast.tax_rate"))
+
+
+def check_beta(a: Assumptions, out: list[Finding]):
+    """estimate-wacc skill: unlevered median of named peers, relevered at the target D/E."""
+    b = a.wacc.beta
+    if not isinstance(b, BetaRelevered):
+        out.append(Finding(
+            "beta_not_from_peers", "warning",
+            "beta is a typed levered value (e.g. an industry beta used as is). Use "
+            "method: relevered_peers so the beta is relevered at debt_weight and "
+            "the peer set is stated (estimate-wacc skill)", "wacc.beta"))
+        return
+    if len(b.peers) < MIN_BETA_PEERS:
+        out.append(Finding(
+            "beta_peer_set_small", "warning",
+            f"beta uses {len(b.peers)} peer(s); a median needs at least {MIN_BETA_PEERS}",
+            "wacc.beta.peers"))
+    aggregates = [p.name for p in b.peers
+                  if AGGREGATE_PEER.search(p.name) or AGGREGATE_PEER.search(p.ticker or "")]
+    if aggregates:
+        out.append(Finding(
+            "beta_peer_is_aggregate", "warning",
+            "peer list holds an industry or index aggregate, not a comparable company: "
+            + ", ".join(aggregates), "wacc.beta.peers"))
 
 
 def check_history(a: Assumptions, r: Result, h: dict, out: list[Finding]):

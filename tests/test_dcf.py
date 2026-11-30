@@ -21,6 +21,15 @@ def ser(xs):
     return {"values": list(xs), **SRC}
 
 
+def peer(name, beta, de=0.0, tax=0.25):
+    return {"name": name, "levered_beta": beta, "debt_to_equity": de, "tax_rate": tax, **SRC}
+
+
+def peers_beta(*peers):
+    return {"method": "relevered_peers", "peers": list(peers),
+            "rationale": "test peer set for model unit tests"}
+
+
 def base_case(n=5, mid_year=False, stub="none", g=0.0, r_equity=0.10, tg=None):
     """Constant business: revenue 1000, margin 20%, tax 25%, D&A = capex, no NWC.
 
@@ -40,7 +49,8 @@ def base_case(n=5, mid_year=False, stub="none", g=0.0, r_equity=0.10, tg=None):
             "capex": {"method": "pct_revenue", "pct": ser([0.05] * n)},
             "nwc": {"method": "none", "rationale": "test business has no working capital"},
         },
-        "wacc": {"risk_free": sv(r_equity), "erp": sv(0.05), "beta": sv(0.0),
+        "wacc": {"risk_free": sv(r_equity), "erp": sv(0.05),
+                 "beta": peers_beta(peer("Peer A", 0.0), peer("Peer B", 0.0), peer("Peer C", 0.0)),
                  "country_risk": sv(0.0), "cost_of_debt_pretax": sv(0.05),
                  "tax_rate_marginal": sv(0.25), "debt_weight": sv(0.0)},
         "terminal": {"method": "gordon", "growth": sv(g if tg is None else tg),
@@ -89,6 +99,47 @@ def test_wacc_with_debt():
     w = run(d).wacc
     assert w.cost_of_equity == pytest.approx(0.10)
     assert w.wacc == pytest.approx(0.7 * 0.10 + 0.3 * 0.045)
+
+
+def test_beta_relevered_from_peer_median():
+    # unlevered: 1.2/(1+0.75x0.5)=0.8727, 0.9/(1+0.7x0.2)=0.7895, 1.0 (no debt) -> median 0.8727
+    d = base_case()
+    d["wacc"].update(risk_free=sv(0.04), erp=sv(0.05), debt_weight=sv(0.3),
+                     tax_rate_marginal=sv(0.30),
+                     beta=peers_beta(peer("Peer A", 1.2, 0.5, 0.25), peer("Peer B", 0.9, 0.2, 0.30),
+                                     peer("Peer C", 1.0)))
+    w = run(d).wacc
+    bu = 1.2 / 1.375
+    assert w.beta_unlevered == pytest.approx(bu)
+    assert w.beta == pytest.approx(bu * (1 + 0.7 * 0.3 / 0.7))
+    assert w.cost_of_equity == pytest.approx(0.04 + w.beta * 0.05)
+
+
+def test_relevered_beta_moves_with_debt_weight():
+    # a typed beta stays put when the structure changes; a relevered one follows it
+    d = base_case()
+    d["wacc"]["beta"] = peers_beta(peer("Peer A", 1.0), peer("Peer B", 1.0), peer("Peer C", 1.0))
+    betas = []
+    for wd in (0.0, 0.28, 0.4152):
+        d["wacc"]["debt_weight"] = sv(wd)
+        betas.append(run(d).wacc.beta)
+    assert betas[0] == pytest.approx(1.0)                       # all equity: unlevered
+    assert betas[0] < betas[1] < betas[2]
+    assert betas[2] == pytest.approx(1 + 0.75 * 0.4152 / 0.5848)
+
+
+def test_beta_even_peer_count_takes_mean_of_middle_two():
+    d = base_case()
+    d["wacc"]["beta"] = peers_beta(*(peer(n, b) for n, b in
+                                     [("Peer A", 0.6), ("Peer B", 0.8), ("Peer C", 1.0), ("Peer D", 1.4)]))
+    assert run(d).wacc.beta == pytest.approx(0.9)
+
+
+def test_beta_peer_bounds():
+    d = base_case()
+    d["wacc"]["beta"] = peers_beta(peer("Peer A", 1.0, tax=30))
+    with pytest.raises(ValidationError):
+        Assumptions.model_validate(d)
 
 
 def test_exit_multiple_discounted_at_year_end():

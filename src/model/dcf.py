@@ -31,7 +31,7 @@ from pathlib import Path
 import yaml
 
 from . import methods
-from .schema import Assumptions, TerminalBlend, TerminalExit, TerminalGordon
+from .schema import Assumptions, BetaRelevered, TerminalBlend, TerminalExit, TerminalGordon
 
 
 # ---------------------------------------------------------------- outputs
@@ -85,6 +85,8 @@ class WaccOut:
     wacc_components: float           # computed from the components
     wacc: float                      # rate actually used (override if set)
     override_used: bool = False
+    beta: float = 0.0                # levered beta used in the cost of equity
+    beta_unlevered: float | None = None   # peer median, when beta is relevered_peers
 
 
 @dataclass
@@ -135,15 +137,26 @@ def year_fraction(d1: date, d2: date, basis: str) -> float:
     return days / 360.0
 
 
+def levered_beta(a: Assumptions) -> tuple[float, float | None]:
+    """(levered beta, unlevered peer median or None if the beta was typed)."""
+    w = a.wacc
+    if isinstance(w.beta, BetaRelevered):
+        bu = w.beta.unlevered
+        wd = w.debt_weight.value
+        return bu * (1 + (1 - w.tax_rate_marginal.value) * wd / (1 - wd)), bu
+    return w.beta.value, None
+
+
 def compute_wacc(a: Assumptions) -> WaccOut:
     w = a.wacc
-    ke = w.risk_free.value + w.beta.value * w.erp.value + w.country_risk.value
+    beta, bu = levered_beta(a)
+    ke = w.risk_free.value + beta * w.erp.value + w.country_risk.value
     kd = w.cost_of_debt_pretax.value * (1 - w.tax_rate_marginal.value)
     wd = w.debt_weight.value
     comp = (1 - wd) * ke + wd * kd
     if w.discount_rate_override is not None:
-        return WaccOut(ke, kd, wd, comp, w.discount_rate_override.value, True)
-    return WaccOut(ke, kd, wd, comp, comp)
+        return WaccOut(ke, kd, wd, comp, w.discount_rate_override.value, True, beta, bu)
+    return WaccOut(ke, kd, wd, comp, comp, False, beta, bu)
 
 
 def tax_schedule(a: Assumptions, ebit: list[float]) -> list[dict]:

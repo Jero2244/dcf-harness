@@ -62,6 +62,11 @@ Never edit `assumptions.yaml`, `raw/`, `accounting/` or `runs/`.
    Record the hedge ratio or price pass-through if the filing states it.
 3. **Industry and peers.** Collect industry body data (IATA, EIA, trade
    associations) and peer guidance where it informs growth or margins.
+   For the beta, pick 3 to 8 listed companies comparable in business and
+   geography, and record for each, dated at or before `as_of`: levered beta
+   (and how it was measured), market D/E with gross debt, and marginal tax
+   rate. Relevance: "wacc.beta". An industry average beta is a cross-check
+   fact, not a peer.
 4. **Regulation and country.** Record tax changes, tariffs, price controls,
    FX restrictions (for Argentina: cepo rules, export duties), and pending
    litigation that is material.

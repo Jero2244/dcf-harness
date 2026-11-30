@@ -52,8 +52,10 @@ Work through every section. Write a finding only when you have evidence.
 5. **Terminal.** g below WACC by a clear margin; g within long-run nominal
    growth in the cash flow currency; terminal reinvestment consistent with
    g / RONIC; TV share of EV; implied exit multiple vs. peer range.
-6. **WACC.** Peer set for beta, relevering at target weights, cost of debt
-   vs. rating or interest coverage, country risk not counted twice.
+6. **WACC.** Beta from named comparable peers (`method: relevered_peers`), not
+   an industry average or another country's market; each peer comparable in
+   business and geography. Cost of debt vs. rating or interest coverage,
+   country risk not counted twice.
 7. **Bridge.** Net debt date matches the valuation date. Minorities, associates,
    excess cash, pensions and leases each appear once. Diluted shares include
    options and convertibles.

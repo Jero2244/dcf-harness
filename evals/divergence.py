@@ -16,7 +16,7 @@ import copy
 from dataclasses import dataclass, field
 
 from src.model.dcf import value
-from src.model.schema import Assumptions, Series, Sourced
+from src.model.schema import Assumptions, BetaPeer, Series, Sourced
 from src.validate import _walk_sources
 
 UNITS = {"units": 1.0, "thousands": 1e3, "millions": 1e6, "billions": 1e9}
@@ -95,6 +95,18 @@ def _value(raw: dict):
     return value(Assumptions.model_validate(raw))
 
 
+def _num(x):
+    """Comparable number(s) of a sourced input; a beta peer shows its Hamada inputs."""
+    if x is None:
+        return None
+    if isinstance(x, Series):
+        return x.values
+    if isinstance(x, BetaPeer):
+        return {"levered_beta": x.levered_beta, "debt_to_equity": x.debt_to_equity,
+                "tax_rate": x.tax_rate}
+    return x.value
+
+
 def _fields(ref: Assumptions, agent: Assumptions, prefixes: list[str]) -> list[dict]:
     """Field-level differences under the given prefixes, with the agent's reasons."""
     r = dict(_walk_sources(ref))
@@ -104,8 +116,7 @@ def _fields(ref: Assumptions, agent: Assumptions, prefixes: list[str]) -> list[d
         if not any(path == p or path.startswith(p + ".") for p in prefixes):
             continue
         rv, av = r.get(path), a.get(path)
-        rval = None if rv is None else (rv.values if isinstance(rv, Series) else rv.value)
-        aval = None if av is None else (av.values if isinstance(av, Series) else av.value)
+        rval, aval = _num(rv), _num(av)
         if rval == aval:
             continue
         out.append({"path": path, "reference": rval, "agent": aval,
