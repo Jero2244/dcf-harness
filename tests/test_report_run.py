@@ -56,7 +56,19 @@ def _company(tmp_path, d):
     root = tmp_path / "TEST"
     root.mkdir()
     (root / "assumptions.yaml").write_text(yaml.safe_dump(d), encoding="utf-8")
+    write_betas(root, d)
     return root
+
+
+def write_betas(root, d):
+    """betas.json that measured each peer beta as typed (src.beta output shape)."""
+    peers = d["wacc"]["beta"].get("peers", []) if isinstance(d["wacc"]["beta"], dict) else []
+    (root / "betas.json").write_text(json.dumps({
+        "meta": {"as_of": str(d["meta"]["as_of"])},
+        "peers": {p["ticker"]: {"benchmark": "IDX", "beta": p["levered_beta"], "se": 0.1,
+                                "r2": 0.5, "n_obs": 104, "n_expected": 104,
+                                "zero_return_share": 0.0, "flags": []}
+                  for p in peers if p.get("ticker")}}), encoding="utf-8")
 
 
 def test_run_writes_folder_and_report(tmp_path):

@@ -29,7 +29,7 @@ follow its procedure.
 
 - Write: `companies/<T>/assumptions.yaml`, `report.template.md`,
   `OPEN_QUESTIONS.md`, `notes/*.md`, and `playbook/lessons/proposed/*.yaml`.
-- Run: `python -m src.run`, `src.report`, `src.history`, `src.validate`,
+- Run: `python -m src.run`, `src.report`, `src.history`, `src.beta`, `src.validate`,
   `src.tools.filings`, `src.model.dcf`, plus read-only shell commands.
 - Delegate: `accounting-explainer`, `research-agent`, `dcf-reviewer` (Agent tool).
 

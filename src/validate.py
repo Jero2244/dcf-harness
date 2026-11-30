@@ -46,6 +46,7 @@ DA_RATE_DRIFT = 0.02
 GROWTH_GAP_TO_TERMINAL = 0.03
 TAX_BELOW_MARGINAL = 0.05
 MIN_BETA_PEERS = 3
+BETA_TYPED_TOL = 0.005          # a peer beta may be rounded to 2 decimals from betas.json
 AGGREGATE_PEER = re.compile(r"industry|sector|average|median|index|damodaran|\bfirms\b", re.I)
 
 
@@ -138,7 +139,6 @@ def check_model(a: Assumptions, r: Result, out: list[Finding]):
             "wacc_override_gap", "warning",
             f"discount rate used {r.wacc.wacc:.4%} differs from WACC built from components "
             f"{r.wacc.wacc_components:.4%}", "wacc.discount_rate_override"))
-    check_beta(a, out)
 
     # terminal value
     if r.tv_share_of_ev > TV_SHARE_MAX:
@@ -180,8 +180,12 @@ def check_model(a: Assumptions, r: Result, out: list[Finding]):
                            f"marginal rate {marginal:.0%}", "forecast.tax_rate"))
 
 
-def check_beta(a: Assumptions, out: list[Finding]):
-    """estimate-wacc skill: unlevered median of named peers, relevered at the target D/E."""
+def check_beta(a: Assumptions, root: Path | None, out: list[Finding]):
+    """estimate-wacc skill: unlevered median of named peers, relevered at the target D/E.
+
+    With a company folder, each peer beta must come from betas.json (src.beta):
+    one window and return frequency for all peers.
+    """
     b = a.wacc.beta
     if not isinstance(b, BetaRelevered):
         out.append(Finding(
@@ -202,6 +206,46 @@ def check_beta(a: Assumptions, out: list[Finding]):
             "beta_peer_is_aggregate", "warning",
             "peer list holds an industry or index aggregate, not a comparable company: "
             + ", ".join(aggregates), "wacc.beta.peers"))
+    if root is not None:
+        check_beta_measured(a, b, Path(root) / "betas.json", out)
+
+
+def check_beta_measured(a: Assumptions, b: BetaRelevered, path: Path, out: list[Finding]):
+    """Peer betas match betas.json, which measured them all the same way."""
+    if not path.exists():
+        out.append(Finding(
+            "beta_not_measured", "warning",
+            "no betas.json: peer betas come from sources that measure them differently "
+            "(window, frequency). Run python -m src.beta (estimate-wacc skill)", "wacc.beta.peers"))
+        return
+    bj = json.loads(path.read_text(encoding="utf-8"))
+    measured = bj.get("peers", {})
+    as_of = str(bj.get("meta", {}).get("as_of", ""))
+    if as_of > a.meta.as_of.isoformat():
+        out.append(Finding("beta_after_as_of", "error",
+                           f"betas.json is measured to {as_of}, after meta.as_of "
+                           f"{a.meta.as_of.isoformat()}", "wacc.beta.peers"))
+    elif as_of != a.meta.as_of.isoformat():
+        out.append(Finding("beta_as_of_mismatch", "warning",
+                           f"betas.json is measured to {as_of}, meta.as_of is "
+                           f"{a.meta.as_of.isoformat()}; rerun src.beta", "wacc.beta.peers"))
+    for i, p in enumerate(b.peers):
+        where = f"wacc.beta.peers[{i}]"
+        m = measured.get(p.ticker or "")
+        if m is None:
+            out.append(Finding("beta_peer_not_measured", "warning",
+                               f"{p.name}: ticker {p.ticker!r} is not in betas.json", where))
+            continue
+        if abs(p.levered_beta - m["beta"]) > BETA_TYPED_TOL:
+            out.append(Finding(
+                "beta_peer_mismatch", "error",
+                f"{p.name}: levered_beta {p.levered_beta} but betas.json has {m['beta']:.4f} "
+                f"vs {m['benchmark']}", where, [f"betas.json peers.{p.ticker}"]))
+        for flag in m.get("flags", []):
+            out.append(Finding(
+                f"beta_peer_{flag}", "warning",
+                f"{p.name}: {flag.replace('_', ' ')} (n={m['n_obs']}/{m['n_expected']}, "
+                f"R2 {m['r2']:.2f}, zero weeks {m['zero_return_share']:.0%})", where))
 
 
 def check_history(a: Assumptions, r: Result, h: dict, out: list[Finding]):
@@ -320,6 +364,7 @@ def validate(a: Assumptions, history: dict | None = None, root: Path | None = No
         if history:
             check_history(a, r, history, findings)
     check_sources(a, history, root, findings)
+    check_beta(a, root, findings)
 
     overrides = {o.get("check"): o.get("justification", "") for o in a.overrides}
     for fd in findings:

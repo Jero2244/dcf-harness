@@ -21,8 +21,9 @@ def ser(xs):
     return {"values": list(xs), **SRC}
 
 
-def peer(name, beta, de=0.0, tax=0.25):
-    return {"name": name, "levered_beta": beta, "debt_to_equity": de, "tax_rate": tax, **SRC}
+def peer(name, beta, de=0.0, tax=0.25, ticker=None):
+    p = {"name": name, "levered_beta": beta, "debt_to_equity": de, "tax_rate": tax, **SRC}
+    return {**p, "ticker": ticker} if ticker else p
 
 
 def peers_beta(*peers):
@@ -50,7 +51,8 @@ def base_case(n=5, mid_year=False, stub="none", g=0.0, r_equity=0.10, tg=None):
             "nwc": {"method": "none", "rationale": "test business has no working capital"},
         },
         "wacc": {"risk_free": sv(r_equity), "erp": sv(0.05),
-                 "beta": peers_beta(peer("Peer A", 0.0), peer("Peer B", 0.0), peer("Peer C", 0.0)),
+                 "beta": peers_beta(peer("Peer A", 0.0, ticker="PA"), peer("Peer B", 0.0, ticker="PB"),
+                                    peer("Peer C", 0.0, ticker="PC")),
                  "country_risk": sv(0.0), "cost_of_debt_pretax": sv(0.05),
                  "tax_rate_marginal": sv(0.25), "debt_weight": sv(0.0)},
         "terminal": {"method": "gordon", "growth": sv(g if tg is None else tg),

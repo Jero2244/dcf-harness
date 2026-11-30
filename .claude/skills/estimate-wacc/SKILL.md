@@ -44,10 +44,10 @@ wacc:
     peers:
       - name: <peer company name>
         ticker: <TICKER>
-        levered_beta: <number>      # regression stated in the source (period, frequency, index)
+        levered_beta: <number>      # copied from betas.json peers.<TICKER>.beta (src.beta)
         debt_to_equity: <number>    # market D/E, gross debt (same definition as debt_weight)
         tax_rate: <decimal>         # peer's marginal rate
-        source: "research:fact-NNN"
+        source: "research:fact-NNN"   # for D/E and tax; the beta is checked against betas.json by ticker
         rationale: "<what makes it comparable>"
       # ... at least 3 peers
 ```
@@ -58,12 +58,40 @@ wacc:
   businesses (casinos, cruise lines) and another country's market. Use it only
   as a cross-check in the rationale.
 - At least 3 peers. Say in the beta `rationale` why these and not others.
-- Each peer's beta, D/E and tax rate come from a dated source at or before `as_of`.
+- Each peer's D/E and tax rate come from a dated source at or before `as_of`.
 - The research agent collects these facts; ask for them if the dossier lacks them.
+
+### Measure the peer betas (`src.beta`)
+
+Published betas use different windows and frequencies (2y weekly, 5y monthly,
+daily), so a median of them mixes incompatible numbers. Measure every peer the
+same way from a price export in `raw/`:
+
+```
+python -m src.beta raw/<prices>.xlsx --as-of <as_of>     --pair <PEER1>=<BENCH1> --pair <PEER2>=<BENCH2> ... --out companies/<T>/betas.json
+```
+
+- Fixed for every peer: 2 years of weekly returns (Friday closes) ending at `as_of`.
+- Chosen per peer: the benchmark. Use the index where the peer trades (its home
+  market index), or a regional/global index if that is where it is priced.
+  State each peer's benchmark and why in the peer `rationale`.
+- The price file is a table with a `Date` header row and one column per peer
+  and benchmark. Use total return or adjusted prices if available. If `raw/`
+  has none, ask the user to export one.
+- Copy each `beta` into `levered_beta` (2 decimals or more). A typed beta that
+  differs from betas.json is an error (`beta_peer_mismatch`).
+- Read `se`: a peer whose beta has a standard error above about 0.3 adds noise
+  to the median. `thin_trading`, `low_r2` and `short_history` flags become
+  warnings: drop the peer, or justify keeping it.
 
 Validator warnings (each needs an override with evidence, or a fix):
 `beta_not_from_peers` (a typed beta), `beta_peer_set_small` (< 3 peers),
-`beta_peer_is_aggregate` (a peer named like an industry, index or average).
+`beta_peer_is_aggregate` (a peer named like an industry, index or average),
+`beta_not_measured` (no betas.json), `beta_peer_not_measured` (ticker missing
+from betas.json), `beta_as_of_mismatch`, `beta_peer_thin_trading`,
+`beta_peer_low_r2`, `beta_peer_short_history`.
+Errors: `beta_peer_mismatch` (typed beta differs from betas.json),
+`beta_after_as_of` (prices measured past `as_of`).
 
 ## Red flags (the reviewer checks these)
 

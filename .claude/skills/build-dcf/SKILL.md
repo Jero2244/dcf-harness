@@ -16,6 +16,9 @@ step cannot be done, record why in `OPEN_QUESTIONS.md`.
 2. Convert HTML filings: `python -m src.tools.filings to-text raw/<file>.htm`.
 3. Build history: `python -m src.history raw/<export>.xlsx --ticker <T> --as-of <as_of> --out companies/<T>/history.json`.
    Note `meta.dropped_after_as_of`, `diagnostics.ramp_up_years` and the anomaly flags.
+4. Measure peer betas once the peer set is chosen (after research):
+   `python -m src.beta raw/<prices>.xlsx --as-of <as_of> --pair <PEER>=<BENCH> ... --out companies/<T>/betas.json`
+   (estimate-wacc skill). If `raw/` has no price export for the peers, ask the user for one.
 
 ## 2. Explain and research (delegate, in parallel)
 

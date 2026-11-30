@@ -54,7 +54,10 @@ Work through every section. Write a finding only when you have evidence.
    g / RONIC; TV share of EV; implied exit multiple vs. peer range.
 6. **WACC.** Beta from named comparable peers (`method: relevered_peers`), not
    an industry average or another country's market; each peer comparable in
-   business and geography. Cost of debt vs. rating or interest coverage,
+   business and geography. Peer betas match `betas.json` (one window and
+   frequency for all); each peer's benchmark fits where it trades; peers with
+   `thin_trading`, `low_r2` or a wide standard error are justified or dropped.
+   Cost of debt vs. rating or interest coverage,
    country risk not counted twice.
 7. **Bridge.** Net debt date matches the valuation date. Minorities, associates,
    excess cash, pensions and leases each appear once. Diluted shares include

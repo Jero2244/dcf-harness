@@ -70,6 +70,7 @@ def run(company_dir: str | Path) -> int:
     manifest = {
         "run_id": run_id, "passed": report.passed,
         "assumptions_sha": _sha(apath), "history_sha": _sha(hpath),
+        "betas_sha": _sha(root / "betas.json"),
         "code_commit": _git_commit(),
         "errors": len(report.errors),
         "unjustified_warnings": sum(not w.justified for w in report.warnings),

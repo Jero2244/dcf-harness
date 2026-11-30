@@ -31,3 +31,5 @@ evals/reference/*.xlsx
 
 # Derived from licensed data pulls; rebuild with python -m src.history
 companies/*/history.json
+# Derived from licensed price data; rebuild with python -m src.beta
+companies/*/betas.json

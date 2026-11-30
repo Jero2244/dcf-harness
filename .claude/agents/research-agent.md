@@ -63,9 +63,11 @@ Never edit `assumptions.yaml`, `raw/`, `accounting/` or `runs/`.
 3. **Industry and peers.** Collect industry body data (IATA, EIA, trade
    associations) and peer guidance where it informs growth or margins.
    For the beta, pick 3 to 8 listed companies comparable in business and
-   geography, and record for each, dated at or before `as_of`: levered beta
-   (and how it was measured), market D/E with gross debt, and marginal tax
-   rate. Relevance: "wacc.beta". An industry average beta is a cross-check
+   geography, and record for each, dated at or before `as_of`: its ticker,
+   the index it is best measured against (its home-market index, or a
+   regional or global one if it trades mostly there) and why, market D/E with
+   gross debt, and marginal tax rate. Do not collect published betas: the
+   harness measures them from prices (`src.beta`), all over the same window. Relevance: "wacc.beta". An industry average beta is a cross-check
    fact, not a peer.
 4. **Regulation and country.** Record tax changes, tariffs, price controls,
    FX restrictions (for Argentina: cepo rules, export duties), and pending
